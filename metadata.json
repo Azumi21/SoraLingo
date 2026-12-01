@@ -1,0 +1,6 @@
+{
+  "name": "SoraLingo",
+  "description": "Aplikasi belajar Bahasa Jepang dan Korea interaktif dengan kuis, kartu memori kosakata, latihan tata bahasa, mode offline, pelacakan progres harian, dan pengingat belajar harian.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

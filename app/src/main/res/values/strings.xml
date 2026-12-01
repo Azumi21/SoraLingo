@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">SoraLingo</string>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_cards">Kartu</string>
+    <string name="nav_grammar">Gramatika</string>
+    <string name="nav_quiz">Kuis</string>
+    <string name="nav_progress">Progres</string>
+    <string name="offline_ready_badge">Mode Offline Siap</string>
+    <string name="reminder_channel_name">Pengingat Belajar Harian</string>
+    <string name="reminder_channel_desc">Notifikasi harian untuk menjaga konsistensi belajar Bahasa Jepang dan Korea</string>
+    <string name="reminder_notif_title">Waktunya belajar 5 menit di SoraLingo</string>
+    <string name="reminder_notif_body">Jaga streak belajarmu hari ini! Kartu memori dan kuis singkat menantimu.</string>
+</resources>
