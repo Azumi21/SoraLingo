@@ -1,8 +1,80 @@
 package com.example.data.local
 
 import com.example.data.model.LevelProgressEntity
+import com.example.data.model.LevelRequirementRule
 
 object LevelSeedData {
+
+    fun ruleFor(language: String, levelCode: String): LevelRequirementRule {
+        return when (language) {
+            "jp" -> when (levelCode) {
+                "N5" -> LevelRequirementRule(
+                    examQuestionCount = 15,
+                    passingPercent = 80,
+                    minCardMasteryRatio = 0.60f,
+                    requireAllGrammar = true,
+                    minHiraganaMastered = 10,
+                    minKatakanaMastered = 10,
+                    minKanjiMastered = 10,
+                )
+                "N4" -> LevelRequirementRule(
+                    examQuestionCount = 16,
+                    passingPercent = 80,
+                    minCardMasteryRatio = 0.60f,
+                    requireAllGrammar = true,
+                    minKanjiMastered = 8,
+                )
+                "N3" -> LevelRequirementRule(
+                    examQuestionCount = 18,
+                    passingPercent = 80,
+                    minCardMasteryRatio = 0.60f,
+                    requireAllGrammar = true,
+                    minKanjiMastered = 6,
+                )
+                "N2" -> LevelRequirementRule(
+                    examQuestionCount = 18,
+                    passingPercent = 85,
+                    minCardMasteryRatio = 0.65f,
+                    requireAllGrammar = true,
+                    minKanjiMastered = 6,
+                )
+                else -> LevelRequirementRule( // N1
+                    examQuestionCount = 20,
+                    passingPercent = 85,
+                    minCardMasteryRatio = 0.70f,
+                    requireAllGrammar = true,
+                    minKanjiMastered = 7,
+                )
+            }
+            else -> when (levelCode) {
+                "TOPIK 1" -> LevelRequirementRule(
+                    examQuestionCount = 15,
+                    passingPercent = 80,
+                    minCardMasteryRatio = 0.60f,
+                    requireAllGrammar = true,
+                    minHangulMastered = 14,
+                )
+                "TOPIK 2", "TOPIK 3" -> LevelRequirementRule(
+                    examQuestionCount = 16,
+                    passingPercent = 80,
+                    minCardMasteryRatio = 0.60f,
+                    requireAllGrammar = true,
+                )
+                "TOPIK 4" -> LevelRequirementRule(
+                    examQuestionCount = 18,
+                    passingPercent = 80,
+                    minCardMasteryRatio = 0.65f,
+                    requireAllGrammar = true,
+                )
+                else -> LevelRequirementRule( // TOPIK 5 & 6
+                    examQuestionCount = 18,
+                    passingPercent = 85,
+                    minCardMasteryRatio = 0.70f,
+                    requireAllGrammar = true,
+                )
+            }
+        }
+    }
 
     fun allLevels(): List<LevelProgressEntity> = listOf(
         // Bahasa Jepang (JLPT N5 -> N1)
@@ -12,7 +84,7 @@ object LevelSeedData {
             orderIndex = 1,
             levelCode = "N5",
             title = "Pemula (JLPT N5)",
-            description = "Hiragana, Katakana, sapaan dasar, partikel inti, dan kalimat sederhana.",
+            description = "Hiragana, Katakana, Kanji dasar N5, partikel inti, dan pemahaman bacaan sederhana.",
             isUnlocked = true,
             isPassed = false,
             bestExamScore = 0
@@ -23,7 +95,7 @@ object LevelSeedData {
             orderIndex = 2,
             levelCode = "N4",
             title = "Dasar Lanjut (JLPT N4)",
-            description = "Bentuk lampau, keinginan (～たい), alasan, dan percakapan sehari-hari.",
+            description = "Bentuk lampau, keinginan (～たい), alasan, Kanji N4, dan percakapan sehari-hari.",
             isUnlocked = false,
             isPassed = false,
             bestExamScore = 0
@@ -34,7 +106,7 @@ object LevelSeedData {
             orderIndex = 3,
             levelCode = "N3",
             title = "Menengah (JLPT N3)",
-            description = "Pengandaian, kalimat pasif, kebiasaan, serta kosakata kerja & sosial.",
+            description = "Pengandaian, kalimat pasif, kebiasaan, Kanji kerja & wacana menengah.",
             isUnlocked = false,
             isPassed = false,
             bestExamScore = 0
@@ -45,7 +117,7 @@ object LevelSeedData {
             orderIndex = 4,
             levelCode = "N2",
             title = "Menengah Atas (JLPT N2)",
-            description = "Tata bahasa formal & tertulis, berita, opini, serta ekspresi bisnis.",
+            description = "Tata bahasa formal & tertulis, berita, opini, Kanji bisnis & dokkai analitis.",
             isUnlocked = false,
             isPassed = false,
             bestExamScore = 0
@@ -56,7 +128,7 @@ object LevelSeedData {
             orderIndex = 5,
             levelCode = "N1",
             title = "Mahir (JLPT N1)",
-            description = "Nuansa sastra & akademik tinggi, kanji lanjutan, dan ungkapan kompleks.",
+            description = "Nuansa sastra & akademik tinggi, Kanji lanjutan, dan pemahaman wacana kompleks.",
             isUnlocked = false,
             isPassed = false,
             bestExamScore = 0
@@ -69,7 +141,7 @@ object LevelSeedData {
             orderIndex = 1,
             levelCode = "TOPIK 1",
             title = "Pemula 1 (TOPIK 1)",
-            description = "Hangul, partikel dasar, akhiran -아요/-어요, dan ungkapan perkenalan.",
+            description = "Hangul lengkap, partikel dasar, akhiran -아요/-어요, dan ungkapan perkenalan.",
             isUnlocked = true,
             isPassed = false,
             bestExamScore = 0

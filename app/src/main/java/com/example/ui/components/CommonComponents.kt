@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OfflinePin
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.model.LanguageTrack
 import com.example.data.model.LevelProgressEntity
+import com.example.data.model.LevelReadinessStatus
 import com.example.ui.theme.LocalSoraColors
 import com.example.ui.viewmodel.WeeklyDayStat
 
@@ -474,3 +476,95 @@ fun SpeakerIconButton(
         }
     }
 }
+
+@Composable
+fun LevelReadinessChecklist(
+    readiness: LevelReadinessStatus,
+    language: LanguageTrack,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = "Syarat Buka Ujian Resmi ${readiness.levelCode} (${readiness.examQuestionCount} soal • Min. ${readiness.passingPercent}%):",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        ReadinessRow(
+            label = "Kosakata dikuasai (min. Lumayan)",
+            progressText = "${readiness.masteredCards}/${readiness.requiredCards}",
+            done = readiness.isVocabReady
+        )
+        ReadinessRow(
+            label = "Modul tata bahasa dituntaskan",
+            progressText = "${readiness.completedGrammar}/${readiness.requiredGrammar}",
+            done = readiness.isGrammarReady
+        )
+        if (language == LanguageTrack.JAPANESE) {
+            if (readiness.requiredHiragana > 0) {
+                ReadinessRow(
+                    label = "Aksara Hiragana dikuasai",
+                    progressText = "${readiness.masteredHiragana}/${readiness.requiredHiragana}",
+                    done = readiness.masteredHiragana >= readiness.requiredHiragana
+                )
+            }
+            if (readiness.requiredKatakana > 0) {
+                ReadinessRow(
+                    label = "Aksara Katakana dikuasai",
+                    progressText = "${readiness.masteredKatakana}/${readiness.requiredKatakana}",
+                    done = readiness.masteredKatakana >= readiness.requiredKatakana
+                )
+            }
+            if (readiness.requiredKanji > 0) {
+                ReadinessRow(
+                    label = "Kanji ${readiness.levelCode} dikuasai",
+                    progressText = "${readiness.masteredKanji}/${readiness.requiredKanji}",
+                    done = readiness.masteredKanji >= readiness.requiredKanji
+                )
+            }
+        } else if (readiness.requiredHangul > 0) {
+            ReadinessRow(
+                label = "Aksara Hangul dasar dikuasai",
+                progressText = "${readiness.masteredHangul}/${readiness.requiredHangul}",
+                done = readiness.masteredHangul >= readiness.requiredHangul
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReadinessRow(
+    label: String,
+    progressText: String,
+    done: Boolean,
+) {
+    val soraColors = LocalSoraColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+            contentDescription = if (done) "Terpenuhi" else "Belum terpenuhi",
+            tint = if (done) soraColors.success else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (done) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = progressText,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = if (done) soraColors.success else MaterialTheme.colorScheme.primary
+        )
+    }
+}
+

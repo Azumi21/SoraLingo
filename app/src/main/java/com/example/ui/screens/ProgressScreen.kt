@@ -40,8 +40,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -58,6 +60,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.remote.CloudUiState
+import com.example.data.remote.LeaderboardEntry
 import com.example.notifications.NotificationHelper
 import com.example.ui.components.DailyGoalRing
 import com.example.ui.components.OfflineReadyChip
@@ -72,6 +76,12 @@ import java.util.Locale
 @Composable
 fun ProgressScreen(
     uiState: SoraLingoUiState,
+    leaderboardState: CloudUiState<List<LeaderboardEntry>>,
+    selectedTabIndex: Int,
+    isSyncingCloud: Boolean,
+    onSelectTab: (Int) -> Unit,
+    onSyncCloudNow: () -> Unit,
+    onSignOut: () -> Unit,
     onSetDailyGoalXp: (Int) -> Unit,
     onUpdateReminder: (enabled: Boolean, hour: Int, minute: Int) -> Unit,
     onShowMessage: (String) -> Unit,
@@ -133,40 +143,91 @@ fun ProgressScreen(
         )
     }
 
-    Box(
+    Column(
         modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        LazyColumn(
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 620.dp),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .fillMaxWidth()
+                .widthIn(max = 620.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Progres & Konsistensi",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "Pantau target harian dan jadwalkan pengingat",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    StreakBadgePill(streak = uiState.currentStreak)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = if (selectedTabIndex == 1) "Peringkat Akun" else "Progres & Konsistensi",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = if (selectedTabIndex == 1) {
+                            "Papan peringkat pelajar via akun Google"
+                        } else {
+                            "Pantau target harian dan akun Google-mu"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
+                StreakBadgePill(streak = uiState.currentStreak)
             }
 
-            // Daily Goal & Target Selector
+            PrimaryTabRow(selectedTabIndex = selectedTabIndex) {
+                Tab(
+                    selected = selectedTabIndex == 0,
+                    onClick = { onSelectTab(0) },
+                    text = { Text("Progres Saya") },
+                    modifier = Modifier.testTag("progress_tab_stats")
+                )
+                Tab(
+                    selected = selectedTabIndex == 1,
+                    onClick = { onSelectTab(1) },
+                    text = { Text("Peringkat Akun") },
+                    modifier = Modifier.testTag("progress_tab_leaderboard")
+                )
+            }
+        }
+
+        if (selectedTabIndex == 1) {
+            LeaderboardTabContent(
+                leaderboardState = leaderboardState,
+                currentUserId = uiState.currentUserId,
+                isSyncing = isSyncingCloud,
+                onRefreshSync = onSyncCloudNow,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 620.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    item {
+                        GoogleAccountCard(
+                            displayName = uiState.userDisplayName,
+                            email = uiState.userEmail,
+                            photoUrl = uiState.userPhotoUrl,
+                            isSyncing = isSyncingCloud,
+                            onSyncNow = onSyncCloudNow,
+                            onSignOut = onSignOut,
+                        )
+                    }
+
+                    // Daily Goal & Target Selector
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -577,6 +638,8 @@ fun ProgressScreen(
             }
 
             item { Spacer(Modifier.height(12.dp)) }
+        }
+            }
         }
     }
 }

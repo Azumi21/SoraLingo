@@ -29,11 +29,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -56,13 +60,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.LanguageTrack
 import com.example.data.model.LevelProgressEntity
+import com.example.data.remote.CloudUiState
+import com.example.data.remote.LeaderboardEntry
 import com.example.ui.components.DailyGoalRing
 import com.example.ui.components.LanguageSelectorPill
 import com.example.ui.components.LevelProgressionStrip
+import com.example.ui.components.LevelReadinessChecklist
 import com.example.ui.components.OfflineReadyChip
 import com.example.ui.components.StreakBadgePill
 import com.example.ui.components.XpBadgePill
@@ -72,13 +80,16 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     uiState: SoraLingoUiState,
+    leaderboardState: CloudUiState<List<LeaderboardEntry>>,
     onSelectLanguage: (LanguageTrack) -> Unit,
     onSelectLevel: (LevelProgressEntity) -> Unit,
     onStartPromotionExam: () -> Unit,
+    onNavigateToScripts: () -> Unit,
     onNavigateToCards: () -> Unit,
     onNavigateToGrammar: () -> Unit,
     onNavigateToQuiz: () -> Unit,
     onNavigateToProgress: () -> Unit,
+    onNavigateToLeaderboard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val language = uiState.preferences.selectedLanguage
@@ -106,20 +117,101 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "SoraLingo",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        UserAvatar(
+                            displayName = uiState.userDisplayName,
+                            photoUrl = uiState.userPhotoUrl,
+                            sizeDp = 42
                         )
-                        Spacer(Modifier.height(4.dp))
-                        OfflineReadyChip(
-                            label = "Offline Siap • ${uiState.allFlashcardsCount} Kartu"
-                        )
+                        Column {
+                            Text(
+                                text = "Halo, ${uiState.userDisplayName.substringBefore(" ")}",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            OfflineReadyChip(
+                                label = "Offline Siap • ${uiState.allFlashcardsCount} Kartu"
+                            )
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         StreakBadgePill(streak = uiState.currentStreak)
                         XpBadgePill(xp = uiState.totalXp)
+                    }
+                }
+            }
+
+            // Leaderboard Rank Quick Card
+            item {
+                val rankInfo = when (leaderboardState) {
+                    is CloudUiState.Success -> {
+                        val idx = leaderboardState.data.indexOfFirst { it.userId == uiState.currentUserId }
+                        if (idx >= 0) {
+                            "Peringkat #${idx + 1} dari ${leaderboardState.data.size} akun Google"
+                        } else {
+                            "Lihat posisi peringkat akunmu sekarang"
+                        }
+                    }
+                    is CloudUiState.Loading -> "Memuat peringkat akun Google..."
+                    is CloudUiState.Error -> "Buka papan peringkat akun Google"
+                }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigateToLeaderboard() }
+                        .testTag("home_leaderboard_card"),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Peringkat Akun Global",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = rankInfo,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = "Buka Peringkat Akun",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     }
                 }
             }
@@ -216,7 +308,7 @@ fun HomeScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Lulus ujian setiap tingkat (min. 70%) untuk membuka tingkat berikutnya",
+                                    text = "Penuhi syarat kosakata, tata bahasa & aksara lalu lulus ujian min. ${uiState.activeReadiness?.passingPercent ?: 80}%",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -235,6 +327,8 @@ fun HomeScreen(
                         )
 
                         if (activeLevel != null) {
+                            val readiness = uiState.activeReadiness
+                            val examUnlocked = readiness?.isExamEligible == true
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -243,23 +337,51 @@ fun HomeScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Text(
                                         text = "${activeLevel.title}: ${activeLevel.description}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
+
+                                    if (readiness != null && !activeLevel.isPassed) {
+                                        LevelReadinessChecklist(
+                                            readiness = readiness,
+                                            language = language
+                                        )
+                                    }
+
                                     if (nextLevel != null && !activeLevel.isPassed) {
                                         Button(
                                             onClick = onStartPromotionExam,
+                                            colors = if (examUnlocked) {
+                                                ButtonDefaults.buttonColors()
+                                            } else {
+                                                ButtonDefaults.buttonColors(
+                                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            },
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .minimumInteractiveComponentSize()
                                                 .testTag("home_btn_promotion_exam")
                                         ) {
+                                            if (!examUnlocked) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Lock,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                            }
                                             Text(
-                                                text = "Tes Kenaikan ${activeLevel.levelCode} → Buka ${nextLevel.levelCode}",
+                                                text = if (examUnlocked) {
+                                                    "Mulai Ujian ${activeLevel.levelCode} → Buka ${nextLevel.levelCode}"
+                                                } else {
+                                                    "Ujian ${activeLevel.levelCode} → ${nextLevel.levelCode} (Penuhi Syarat Dulu)"
+                                                },
                                                 style = MaterialTheme.typography.labelLarge
                                             )
                                         }
@@ -272,7 +394,7 @@ fun HomeScreen(
                                                 .testTag("home_btn_retake_exam")
                                         ) {
                                             Text(
-                                                text = "Lulus ${activeLevel.levelCode} (${activeLevel.bestExamScore}%) • Ulangi Tes",
+                                                text = "Lulus ${activeLevel.levelCode} (${activeLevel.bestExamScore}%) • Ulangi Ujian",
                                                 style = MaterialTheme.typography.labelLarge
                                             )
                                         }
@@ -474,8 +596,30 @@ fun HomeScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     QuickActionCard(
-                        title = "Kuis & Tes Kenaikan ($activeLevelCode)",
-                        subtitle = "Latihan harian atau ikuti ujian naik tingkat minimal 70%",
+                        title = if (language == LanguageTrack.JAPANESE) {
+                            "Aksara: Hiragana, Katakana & Kanji"
+                        } else {
+                            "Aksara: Hangul & Aturan Batchim"
+                        },
+                        subtitle = if (language == LanguageTrack.JAPANESE) {
+                            "Pelajari cara baca, urutan goresan, audio & Kanji $activeLevelCode"
+                        } else {
+                            "Vokal, konsonan dasar, konsonan ganda & cara menyusun suku kata"
+                        },
+                        badgeText = if (language == LanguageTrack.JAPANESE) {
+                            "Hiragana ${uiState.masteredHiraganaCount}/${uiState.totalHiraganaCount} • Katakana ${uiState.masteredKatakanaCount}/${uiState.totalKatakanaCount} • Kanji ${uiState.masteredKanjiCount}/${uiState.totalKanjiCount}"
+                        } else {
+                            "Hangul ${uiState.masteredHangulCount}/${uiState.totalHangulCount} karakter dikuasai"
+                        },
+                        icon = Icons.Rounded.Translate,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        testTag = "home_btn_scripts",
+                        onClick = onNavigateToScripts
+                    )
+                    QuickActionCard(
+                        title = "Kuis & Ujian Kenaikan ($activeLevelCode)",
+                        subtitle = "Latihan harian atau ujian resmi tanpa Romaji (min. ${uiState.activeReadiness?.passingPercent ?: 80}%)",
                         badgeText = "12–20 XP / soal",
                         icon = Icons.Rounded.Quiz,
                         containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),

@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 object BerandaRoute
 
 @Serializable
+object AksaraRoute
+
+@Serializable
 object KartuRoute
 
 @Serializable

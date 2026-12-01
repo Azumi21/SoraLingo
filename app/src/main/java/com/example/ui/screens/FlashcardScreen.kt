@@ -83,6 +83,7 @@ fun FlashcardScreen(
     onSelectCategory: (VocabCategory) -> Unit,
     onSelectFilter: (FlashcardFilter) -> Unit,
     onToggleRomaji: () -> Unit,
+    onOpenScripts: () -> Unit,
     onRateCard: (cardId: String, masteryLevel: Int) -> Unit,
     onSpeak: (text: String, language: LanguageTrack) -> Unit,
     modifier: Modifier = Modifier,
@@ -174,6 +175,23 @@ fun FlashcardScreen(
                     ?: uiState.preferences.activeLevelCode(language),
                 onSelectLevel = onSelectLevel
             )
+
+            OutlinedButton(
+                onClick = onOpenScripts,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("flashcard_open_aksara_btn")
+            ) {
+                Text(
+                    text = if (language == LanguageTrack.JAPANESE) {
+                        "Pelajari Tabel Hiragana, Katakana & Kanji"
+                    } else {
+                        "Pelajari Tabel Hangul & Aturan Batchim"
+                    },
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
 
             // Mastery Filter Row
             LazyRow(

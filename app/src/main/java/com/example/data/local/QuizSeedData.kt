@@ -6,64 +6,13 @@ import com.example.data.model.GrammarLessonEntity
 import com.example.data.model.LanguageTrack
 import com.example.data.model.QuizMode
 import com.example.data.model.QuizQuestion
+import com.example.data.model.ScriptCharacterEntity
+import com.example.data.model.ScriptType
 import kotlinx.serialization.json.Json
 
 object QuizSeedData {
 
     private val json = Json { ignoreUnknownKeys = true }
-
-    private data class ScriptPair(
-        val symbol: String,
-        val romaji: String,
-        val groupLabel: String,
-        val tip: String,
-    )
-
-    private val japaneseScripts = listOf(
-        ScriptPair("あ", "a", "Hiragana Dasar", "Vokal 'a' — dasar silabel pertama Jepang."),
-        ScriptPair("い", "i", "Hiragana Dasar", "Vokal 'i' — bunyi seperti 'i' pada 'ikan'."),
-        ScriptPair("う", "u", "Hiragana Dasar", "Vokal 'u' — diucapkan lembut tanpa memonyongkan bibir."),
-        ScriptPair("え", "e", "Hiragana Dasar", "Vokal 'e' — bunyi seperti 'e' pada 'enak'."),
-        ScriptPair("お", "o", "Hiragana Dasar", "Vokal 'o' — bulat dan jelas seperti 'o' pada 'oleh'."),
-        ScriptPair("か", "ka", "Hiragana Baris K", "Konsonan k + a -> 'ka'."),
-        ScriptPair("き", "ki", "Hiragana Baris K", "Konsonan k + i -> 'ki'."),
-        ScriptPair("く", "ku", "Hiragana Baris K", "Konsonan k + u -> 'ku'."),
-        ScriptPair("さ", "sa", "Hiragana Baris S", "Konsonan s + a -> 'sa'."),
-        ScriptPair("し", "shi", "Hiragana Baris S", "Perhatian: bukan 'si', tetapi dibaca 'shi'."),
-        ScriptPair("た", "ta", "Hiragana Baris T", "Konsonan t + a -> 'ta'."),
-        ScriptPair("ち", "chi", "Hiragana Baris T", "Perhatian: baris T untuk i dibaca 'chi'."),
-        ScriptPair("つ", "tsu", "Hiragana Baris T", "Perhatian: baris T untuk u dibaca 'tsu'."),
-        ScriptPair("な", "na", "Hiragana Baris N", "Konsonan n + a -> 'na'."),
-        ScriptPair("は", "ha", "Hiragana Baris H", "Dibaca 'ha' di dalam kata, dan 'wa' sebagai partikel."),
-        ScriptPair("ま", "ma", "Hiragana Baris M", "Konsonan m + a -> 'ma'."),
-        ScriptPair("ら", "ra", "Hiragana Baris R", "Bunyi R Jepang ringan di antara r dan l."),
-        ScriptPair("ア", "a", "Katakana", "Katakana 'a' untuk kata serapan asing."),
-        ScriptPair("カ", "ka", "Katakana", "Katakana 'ka' — sudutnya tegas dan lurus."),
-        ScriptPair("サ", "sa", "Katakana", "Katakana 'sa' — sering muncul di menu kafe seperti サラダ (sarada)."),
-    )
-
-    private val koreanScripts = listOf(
-        ScriptPair("ㅏ", "a", "Vokal Hangul", "Vokal 'a' — garis vertikal dengan satu goresan ke kanan."),
-        ScriptPair("ㅓ", "eo", "Vokal Hangul", "Vokal 'eo' — terdengar seperti 'o' terbuka dengan mulut rileks."),
-        ScriptPair("ㅗ", "o", "Vokal Hangul", "Vokal 'o' — garis horizontal dengan goresan ke atas."),
-        ScriptPair("ㅜ", "u", "Vokal Hangul", "Vokal 'u' — garis horizontal dengan goresan ke bawah."),
-        ScriptPair("ㅡ", "eu", "Vokal Hangul", "Vokal 'eu' — bibir datar ditarik ke samping."),
-        ScriptPair("ㅣ", "i", "Vokal Hangul", "Vokal 'i' — garis tegak lurus seperti huruf 'I'."),
-        ScriptPair("ㄱ", "g / k", "Konsonan Hangul", "Berbunyi lembut antara 'g' dan 'k'."),
-        ScriptPair("ㄴ", "n", "Konsonan Hangul", "Berbentuk sudut L seperti lidah menyentuh langit-langit: 'n'."),
-        ScriptPair("ㄷ", "d / t", "Konsonan Hangul", "Berbunyi antara 'd' dan 't'."),
-        ScriptPair("ㄹ", "r / l", "Konsonan Hangul", "Dibaca 'r' di awal vokal, dan 'l' di akhir suku kata."),
-        ScriptPair("ㅁ", "m", "Konsonan Hangul", "Berbentuk kotak seperti mulut tertutup: 'm'."),
-        ScriptPair("ㅂ", "b / p", "Konsonan Hangul", "Berbunyi antara 'b' dan 'p'."),
-        ScriptPair("ㅅ", "s", "Konsonan Hangul", "Berbunyi 's', dan menjadi 'sh' sebelum vokal 'i'."),
-        ScriptPair("ㅇ", "ng / senyap", "Konsonan Hangul", "Senyap di awal suku kata, dan dibaca 'ng' di posisi akhir."),
-        ScriptPair("ㅈ", "j", "Konsonan Hangul", "Berbunyi lembut seperti 'j'."),
-        ScriptPair("ㅎ", "h", "Konsonan Hangul", "Konsonan 'h' — seperti orang memakai topi."),
-        ScriptPair("가", "ga", "Suku Kata Hangul", "Gabungan konsonan ㄱ + vokal ㅏ menjadi 'ga'."),
-        ScriptPair("나", "na", "Suku Kata Hangul", "Gabungan konsonan ㄴ + vokal ㅏ menjadi 'na'."),
-        ScriptPair("사", "sa", "Suku Kata Hangul", "Gabungan konsonan ㅅ + vokal ㅏ menjadi 'sa'."),
-        ScriptPair("하", "ha", "Suku Kata Hangul", "Gabungan konsonan ㅎ + vokal ㅏ menjadi 'ha'."),
-    )
 
     private val japaneseSentences = listOf(
         QuizQuestion.SentenceBuilder(
@@ -221,15 +170,18 @@ object QuizSeedData {
         mode: QuizMode,
         flashcards: List<FlashcardEntity>,
         grammarLessons: List<GrammarLessonEntity>,
-        questionCount: Int = 7,
+        scriptCharacters: List<ScriptCharacterEntity> = ScriptSeedData.allCharacters(),
+        questionCount: Int = 8,
     ): List<QuizQuestion> {
         val langCards = flashcards.filter { it.language == language.code }
         val levelCards = langCards.filter { it.levelCode == levelCode }.ifEmpty { langCards }
         val levelGrammar = grammarLessons.filter { it.language == language.code && it.levelCode == levelCode }
+        val levelScripts = scriptCharacters.filter { it.language == language.code }
 
-        val vocabQuestions = buildVocabQuestions(language, levelCards, langCards, count = 8)
+        val vocabQuestions = buildVocabQuestions(language, levelCards, langCards, count = 15)
         val grammarQuestions = buildGrammarQuestions(language, levelCode, levelGrammar)
-        val scriptQuestions = buildScriptQuestions(language, count = 8)
+        val scriptQuestions = buildScriptQuestions(language, levelCode, levelScripts, count = 12)
+        val dokkaiQuestions = DokkaiSeedData.readingQuestions(language, levelCode).shuffled()
         val sentenceQuestions = if (language == LanguageTrack.JAPANESE) {
             japaneseSentences.shuffled()
         } else {
@@ -238,33 +190,65 @@ object QuizSeedData {
 
         return when (mode) {
             QuizMode.LEVEL_EXAM -> {
+                val targetCount = LevelSeedData.ruleFor(language.code, levelCode).examQuestionCount
                 val examQuestions = mutableListOf<QuizQuestion>()
-                examQuestions += vocabQuestions.take(4)
-                examQuestions += grammarQuestions.take(3)
-                val extraSlot = if (levelCode == "N5" || levelCode == "TOPIK 1") {
-                    sentenceQuestions.firstOrNull() ?: scriptQuestions.first()
-                } else {
-                    grammarQuestions.drop(3).firstOrNull() ?: vocabQuestions.drop(4).firstOrNull()
+                val usedIds = mutableSetOf<String>()
+
+                fun addUnique(candidates: List<QuizQuestion>, limit: Int) {
+                    var added = 0
+                    for (q in candidates) {
+                        if (added >= limit || examQuestions.size >= targetCount) break
+                        if (usedIds.add(q.id)) {
+                            examQuestions += q
+                            added++
+                        }
+                    }
                 }
-                if (extraSlot != null) examQuestions += extraSlot
-                while (examQuestions.size < 8 && vocabQuestions.size > examQuestions.size) {
-                    examQuestions += vocabQuestions[examQuestions.size]
+
+                // Balanced real-exam distribution: Script/Kanji + Vocab + Grammar + Dokkai (+ Sentence)
+                addUnique(scriptQuestions, if (language == LanguageTrack.JAPANESE) 4 else 3)
+                addUnique(vocabQuestions, 5)
+                addUnique(grammarQuestions, 5)
+                addUnique(dokkaiQuestions, 3)
+                if (levelCode == "N5" || levelCode == "TOPIK 1") {
+                    addUnique(sentenceQuestions, 1)
                 }
-                examQuestions.shuffled().take(8)
+
+                // Top up with remaining unique pool from same level until targetCount is reached
+                val overflowPool = (grammarQuestions + vocabQuestions + scriptQuestions + dokkaiQuestions).shuffled()
+                addUnique(overflowPool, targetCount - examQuestions.size)
+
+                // Order sections naturally: Script/Kanji -> Vocab -> Grammar -> Sentence -> Dokkai
+                examQuestions.sortedBy { q ->
+                    when {
+                        q is QuizQuestion.MultipleChoice && q.passageText != null -> 4
+                        q is QuizQuestion.SentenceBuilder -> 3
+                        q.categoryLabel.contains("Tata Bahasa") -> 2
+                        q.categoryLabel.contains("Hiragana") ||
+                            q.categoryLabel.contains("Katakana") ||
+                            q.categoryLabel.contains("Kanji") ||
+                            q.categoryLabel.contains("Hangul") ||
+                            q.categoryLabel.contains("Vokal") ||
+                            q.categoryLabel.contains("Konsonan") ||
+                            q.categoryLabel.contains("Baris") ||
+                            q.categoryLabel.contains("Dakuten") -> 0
+                        else -> 1
+                    }
+                }.take(targetCount)
             }
             QuizMode.VOCABULARY -> vocabQuestions.take(questionCount)
             QuizMode.SCRIPT -> scriptQuestions.take(questionCount)
             QuizMode.SENTENCE -> sentenceQuestions.take(minOf(questionCount, sentenceQuestions.size))
             QuizMode.MIXED -> {
                 val mixed = mutableListOf<QuizQuestion>()
+                mixed += scriptQuestions.take(2)
                 mixed += vocabQuestions.take(3)
                 mixed += grammarQuestions.take(2)
-                mixed += if (levelCode == "N5" || levelCode == "TOPIK 1") {
-                    scriptQuestions.take(1) + sentenceQuestions.take(1)
-                } else {
-                    vocabQuestions.drop(3).take(2)
+                mixed += dokkaiQuestions.take(1)
+                if (levelCode == "N5" || levelCode == "TOPIK 1") {
+                    sentenceQuestions.firstOrNull()?.let { mixed += it }
                 }
-                mixed.shuffled().take(questionCount)
+                mixed.distinctBy { it.id }.shuffled().take(questionCount)
             }
         }
     }
@@ -277,17 +261,17 @@ object QuizSeedData {
     ): List<QuizQuestion.MultipleChoice> {
         if (allLangCards.size < 4 || levelCards.isEmpty()) return emptyList()
         return levelCards.shuffled().take(count).mapIndexed { index, target ->
-            val distractorPool = levelCards.filter { it.id != target.id }.ifEmpty {
-                allLangCards.filter { it.id != target.id }
-            }
+            val distractorPool = levelCards.filter { it.id != target.id && it.meaningId != target.meaningId }
+                .ifEmpty { allLangCards.filter { it.id != target.id && it.meaningId != target.meaningId } }
             val distractors = distractorPool
                 .shuffled()
+                .distinctBy { it.meaningId }
                 .take(3)
                 .map { it.meaningId }
             val allOptions = (distractors + target.meaningId).shuffled()
             val correctIdx = allOptions.indexOf(target.meaningId)
             QuizQuestion.MultipleChoice(
-                id = "${language.code}_${target.levelCode}_vq_$index",
+                id = "${language.code}_${target.levelCode}_vq_${target.id}_$index",
                 language = language,
                 categoryLabel = "${target.levelCode} • ${target.category}",
                 prompt = "Apa arti kosakata berikut?",
@@ -331,29 +315,95 @@ object QuizSeedData {
 
     private fun buildScriptQuestions(
         language: LanguageTrack,
+        levelCode: String,
+        scripts: List<ScriptCharacterEntity>,
         count: Int,
     ): List<QuizQuestion.MultipleChoice> {
-        val pool = if (language == LanguageTrack.JAPANESE) japaneseScripts else koreanScripts
-        return pool.shuffled().take(count).mapIndexed { index, target ->
-            val distractors = pool
-                .filter { it.symbol != target.symbol && it.romaji != target.romaji }
-                .shuffled()
-                .take(3)
-                .map { it.romaji }
-            val allOptions = (distractors + target.romaji).shuffled()
-            val correctIdx = allOptions.indexOf(target.romaji)
-            QuizQuestion.MultipleChoice(
-                id = "${language.code}_sq_$index",
-                language = language,
-                categoryLabel = target.groupLabel,
-                prompt = "Bagaimana cara membaca aksara ini?",
-                primaryDisplay = target.symbol,
-                secondaryHint = null,
-                speakableText = target.symbol,
-                options = allOptions,
-                correctIndex = correctIdx,
-                explanation = "${target.symbol} dibaca \"${target.romaji}\". ${target.tip}"
-            )
+        if (scripts.size < 4) return emptyList()
+
+        val filteredPool = if (language == LanguageTrack.JAPANESE) {
+            if (levelCode == "N5") {
+                val hira = scripts.filter { it.scriptType == ScriptType.HIRAGANA.code }.shuffled().take(4)
+                val kata = scripts.filter { it.scriptType == ScriptType.KATAKANA.code }.shuffled().take(4)
+                val kanjiN5 = scripts.filter { it.scriptType == ScriptType.KANJI.code && it.levelCode == "N5" }.shuffled().take(5)
+                (hira + kata + kanjiN5).shuffled()
+            } else {
+                val kanjiLevel = scripts.filter { it.scriptType == ScriptType.KANJI.code && it.levelCode == levelCode }
+                kanjiLevel.ifEmpty { scripts.filter { it.scriptType == ScriptType.KANJI.code } }.shuffled()
+            }
+        } else {
+            scripts.shuffled()
+        }
+
+        return filteredPool.take(count).mapIndexed { index, target ->
+            if (target.scriptType == ScriptType.KANJI.code) {
+                val askReading = index % 2 == 1
+                val kanjiPool = scripts.filter { it.scriptType == ScriptType.KANJI.code && it.id != target.id }
+                if (askReading) {
+                    val correctAns = target.sampleReading
+                    val distractors = kanjiPool
+                        .filter { it.sampleReading != correctAns }
+                        .shuffled()
+                        .distinctBy { it.sampleReading }
+                        .take(3)
+                        .map { it.sampleReading }
+                    val allOptions = (distractors + correctAns).shuffled()
+                    QuizQuestion.MultipleChoice(
+                        id = "${language.code}_kanji_read_${target.id}",
+                        language = language,
+                        categoryLabel = "Kanji ${target.levelCode} • Cara Baca",
+                        prompt = "Bagaimana cara membaca kata majemuk Kanji ini? (${target.sampleMeaning})",
+                        primaryDisplay = target.sampleWord,
+                        secondaryHint = "Kanji inti: ${target.symbol} (${target.meaning})",
+                        speakableText = target.sampleWord,
+                        options = allOptions,
+                        correctIndex = allOptions.indexOf(correctAns),
+                        explanation = "${target.sampleWord} dibaca \"${target.sampleReading}\" (${target.sampleMeaning}). Kanji ${target.symbol} punya On'yomi ${target.onyomi}."
+                    )
+                } else {
+                    val correctAns = target.meaning
+                    val distractors = kanjiPool
+                        .filter { it.meaning != correctAns }
+                        .shuffled()
+                        .distinctBy { it.meaning }
+                        .take(3)
+                        .map { it.meaning }
+                    val allOptions = (distractors + correctAns).shuffled()
+                    QuizQuestion.MultipleChoice(
+                        id = "${language.code}_kanji_mean_${target.id}",
+                        language = language,
+                        categoryLabel = "Kanji ${target.levelCode} • Arti",
+                        prompt = "Apa arti Kanji berikut ini?",
+                        primaryDisplay = target.symbol,
+                        secondaryHint = "On: ${target.onyomi} | Kun: ${target.kunyomi}",
+                        speakableText = target.sampleWord,
+                        options = allOptions,
+                        correctIndex = allOptions.indexOf(correctAns),
+                        explanation = "Kanji ${target.symbol} berarti \"${target.meaning}\". Contoh: ${target.sampleWord} (${target.sampleReading} = ${target.sampleMeaning})."
+                    )
+                }
+            } else {
+                val sameTypePool = scripts.filter { it.scriptType == target.scriptType && it.reading != target.reading }
+                    .ifEmpty { scripts.filter { it.reading != target.reading } }
+                val distractors = sameTypePool
+                    .shuffled()
+                    .distinctBy { it.reading }
+                    .take(3)
+                    .map { it.reading }
+                val allOptions = (distractors + target.reading).shuffled()
+                QuizQuestion.MultipleChoice(
+                    id = "${language.code}_sq_${target.id}",
+                    language = language,
+                    categoryLabel = "${ScriptType.entries.firstOrNull { it.code == target.scriptType }?.label ?: "Aksara"} • ${target.rowGroup}",
+                    prompt = "Bagaimana cara membaca aksara ini?",
+                    primaryDisplay = target.symbol,
+                    secondaryHint = null,
+                    speakableText = target.symbol,
+                    options = allOptions,
+                    correctIndex = allOptions.indexOf(target.reading),
+                    explanation = "${target.symbol} dibaca \"${target.reading}\". ${target.mnemonicTip} Contoh: ${target.sampleWord} (${target.sampleReading} = ${target.sampleMeaning})."
+                )
+            }
         }
     }
 }

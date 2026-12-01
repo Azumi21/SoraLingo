@@ -2,17 +2,17 @@ package com.example.data.local
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.preferencesDataStoreFile
 import com.example.data.model.LanguageTrack
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "soralingo_prefs")
+import java.util.concurrent.ConcurrentHashMap
 
 data class UserPreferences(
     val selectedLanguage: LanguageTrack = LanguageTrack.JAPANESE,
@@ -28,7 +28,14 @@ data class UserPreferences(
         if (language == LanguageTrack.JAPANESE) selectedJapaneseLevelCode else selectedKoreanLevelCode
 }
 
-class UserPreferencesRepository(private val context: Context) {
+class UserPreferencesRepository(
+    context: Context,
+    userId: String = "default",
+) {
+    private val appContext = context.applicationContext
+    private val safeId = sanitizeUserId(userId)
+    private val store: DataStore<Preferences> = getOrCreateStore(appContext, safeId)
+    private val deviceReminderStore: DataStore<Preferences> = getOrCreateStore(appContext, "default")
 
     private object Keys {
         val SELECTED_LANGUAGE = stringPreferencesKey("selected_language")
@@ -41,7 +48,7 @@ class UserPreferencesRepository(private val context: Context) {
         val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
     }
 
-    val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
+    val preferencesFlow: Flow<UserPreferences> = store.data.map { prefs ->
         UserPreferences(
             selectedLanguage = LanguageTrack.fromCode(
                 prefs[Keys.SELECTED_LANGUAGE] ?: LanguageTrack.JAPANESE.code
@@ -57,11 +64,11 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setSelectedLanguage(language: LanguageTrack) {
-        context.dataStore.edit { it[Keys.SELECTED_LANGUAGE] = language.code }
+        store.edit { it[Keys.SELECTED_LANGUAGE] = language.code }
     }
 
     suspend fun setSelectedLevel(language: LanguageTrack, levelCode: String) {
-        context.dataStore.edit {
+        store.edit {
             if (language == LanguageTrack.JAPANESE) {
                 it[Keys.SELECTED_JP_LEVEL] = levelCode
             } else {
@@ -71,18 +78,44 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setDailyGoalXp(goalXp: Int) {
-        context.dataStore.edit { it[Keys.DAILY_GOAL_XP] = goalXp }
+        store.edit { it[Keys.DAILY_GOAL_XP] = goalXp }
     }
 
     suspend fun setShowRomaji(show: Boolean) {
-        context.dataStore.edit { it[Keys.SHOW_ROMAJI] = show }
+        store.edit { it[Keys.SHOW_ROMAJI] = show }
     }
 
     suspend fun setReminderSettings(enabled: Boolean, hour: Int, minute: Int) {
-        context.dataStore.edit {
+        store.edit {
             it[Keys.REMINDER_ENABLED] = enabled
             it[Keys.REMINDER_HOUR] = hour
             it[Keys.REMINDER_MINUTE] = minute
+        }
+        // Mirror reminder config to the device-level store so BootReceiver always restores it cleanly.
+        if (safeId != "default") {
+            deviceReminderStore.edit {
+                it[Keys.REMINDER_ENABLED] = enabled
+                it[Keys.REMINDER_HOUR] = hour
+                it[Keys.REMINDER_MINUTE] = minute
+            }
+        }
+    }
+
+    companion object {
+        private val stores = ConcurrentHashMap<String, DataStore<Preferences>>()
+
+        private fun sanitizeUserId(userId: String): String =
+            userId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(64).ifBlank { "default" }
+
+        private fun getOrCreateStore(appContext: Context, safeId: String): DataStore<Preferences> {
+            return stores[safeId] ?: synchronized(this) {
+                stores[safeId] ?: PreferenceDataStoreFactory.create(
+                    produceFile = {
+                        val fileName = if (safeId == "default") "soralingo_prefs" else "soralingo_prefs_$safeId"
+                        appContext.preferencesDataStoreFile(fileName)
+                    }
+                ).also { stores[safeId] = it }
+            }
         }
     }
 }

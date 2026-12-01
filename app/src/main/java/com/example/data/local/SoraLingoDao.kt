@@ -9,6 +9,7 @@ import com.example.data.model.FlashcardEntity
 import com.example.data.model.GrammarLessonEntity
 import com.example.data.model.LevelProgressEntity
 import com.example.data.model.QuizResultEntity
+import com.example.data.model.ScriptCharacterEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -35,6 +36,22 @@ interface SoraLingoDao {
 
     @Query("UPDATE level_progress SET isUnlocked = 1 WHERE language = :language AND orderIndex = :orderIndex")
     suspend fun unlockLevelByOrder(language: String, orderIndex: Int)
+
+    // Script Characters (Hiragana, Katakana, Kanji, Hangul)
+    @Query("SELECT * FROM script_characters ORDER BY language ASC, orderIndex ASC")
+    fun observeAllScripts(): Flow<List<ScriptCharacterEntity>>
+
+    @Query("SELECT * FROM script_characters WHERE language = :language ORDER BY orderIndex ASC")
+    suspend fun getScriptsOnce(language: String): List<ScriptCharacterEntity>
+
+    @Query("SELECT COUNT(*) FROM script_characters")
+    suspend fun getScriptCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertScripts(scripts: List<ScriptCharacterEntity>)
+
+    @Query("UPDATE script_characters SET isMastered = :mastered WHERE id = :id")
+    suspend fun updateScriptMastered(id: String, mastered: Boolean)
 
     // Flashcards
     @Query("SELECT * FROM flashcards")
@@ -88,6 +105,9 @@ interface SoraLingoDao {
 
     @Query("SELECT * FROM daily_progress WHERE dateKey = :dateKey LIMIT 1")
     suspend fun getDailyProgress(dateKey: String): DailyProgressEntity?
+
+    @Query("SELECT COALESCE(SUM(xpEarned), 0) FROM daily_progress")
+    suspend fun getDailyProgressTotalXpOnce(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDailyProgress(progress: DailyProgressEntity)

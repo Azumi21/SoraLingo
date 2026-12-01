@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -45,8 +46,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -54,12 +58,21 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.audio.TtsSpeaker
+import com.example.auth.authStateFlow
+import com.example.data.local.SoraLingoDatabase
+import com.example.data.local.UserPreferencesRepository
+import com.example.data.model.QuizMode
+import com.example.data.remote.CloudLeaderboardRepository
+import com.example.data.repository.LearningRepository
 import com.example.notifications.NotificationHelper
+import com.example.ui.navigation.AksaraRoute
 import com.example.ui.navigation.BerandaRoute
 import com.example.ui.navigation.GramatikaRoute
 import com.example.ui.navigation.KartuRoute
 import com.example.ui.navigation.KuisRoute
 import com.example.ui.navigation.ProgresRoute
+import com.example.ui.screens.AksaraScreen
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.FlashcardScreen
 import com.example.ui.screens.GrammarScreen
 import com.example.ui.screens.HomeScreen
@@ -67,6 +80,11 @@ import com.example.ui.screens.ProgressScreen
 import com.example.ui.screens.QuizScreen
 import com.example.ui.theme.SoraLingoTheme
 import com.example.ui.viewmodel.SoraLingoViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -76,10 +94,61 @@ class MainActivity : ComponentActivity() {
         NotificationHelper.ensureNotificationChannel(this)
         setContent {
             SoraLingoTheme {
-                SoraLingoApp()
+                AppNavigation()
             }
         }
     }
+}
+
+@Composable
+fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
+    val currentUser by auth.authStateFlow()
+        .collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val user = currentUser
+
+    if (user == null) {
+        AuthScreen()
+    } else {
+        key(user.uid) {
+            AuthenticatedSoraLingoHost(user = user)
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedSoraLingoHost(user: FirebaseUser) {
+    val viewModel: SoraLingoViewModel = viewModel(
+        key = user.uid,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val db = SoraLingoDatabase.getInstance(app, user.uid)
+                val prefs = UserPreferencesRepository(app, user.uid)
+                val learningRepo = LearningRepository(db.soraLingoDao(), prefs)
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val firestore = FirebaseFirestore.getInstance(databaseId)
+                val cloudRepo = CloudLeaderboardRepository(firestore)
+                val displayName = user.displayName
+                    ?.takeIf { it.isNotBlank() }
+                    ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+                    ?: "Pelajar SoraLingo"
+
+                SoraLingoViewModel(
+                    appContext = app.applicationContext,
+                    repository = learningRepo,
+                    cloudRepo = cloudRepo,
+                    currentUserId = user.uid,
+                    userDisplayName = displayName,
+                    userEmail = user.email,
+                    userPhotoUrl = user.photoUrl?.toString(),
+                )
+            }
+        }
+    )
+
+    SoraLingoApp(viewModel = viewModel)
 }
 
 private data class TopLevelDestination<T : Any>(
@@ -92,10 +161,14 @@ private data class TopLevelDestination<T : Any>(
 
 @Composable
 fun SoraLingoApp(
-    viewModel: SoraLingoViewModel = viewModel(),
+    viewModel: SoraLingoViewModel,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val quizState by viewModel.quizState.collectAsStateWithLifecycle()
+    val leaderboardState by viewModel.leaderboardState.collectAsStateWithLifecycle()
+    val progressTabIndex by viewModel.progressTabIndex.collectAsStateWithLifecycle()
+    val isSyncingCloud by viewModel.isSyncingCloud.collectAsStateWithLifecycle()
+
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
@@ -262,16 +335,44 @@ fun SoraLingoApp(
                     composable<BerandaRoute> {
                         HomeScreen(
                             uiState = uiState,
+                            leaderboardState = leaderboardState,
                             onSelectLanguage = viewModel::selectLanguage,
                             onSelectLevel = { level -> viewModel.selectLevel(level, showMessage) },
                             onStartPromotionExam = {
-                                viewModel.startQuiz(com.example.data.model.QuizMode.LEVEL_EXAM)
-                                navigateToTopLevel(KuisRoute)
+                                viewModel.startQuiz(
+                                    mode = QuizMode.LEVEL_EXAM,
+                                    onBlockedMessage = showMessage
+                                )
+                                if (viewModel.uiState.value.activeReadiness?.isExamEligible == true) {
+                                    navigateToTopLevel(KuisRoute)
+                                }
                             },
+                            onNavigateToScripts = { navController.navigate(AksaraRoute) },
                             onNavigateToCards = { navigateToTopLevel(KartuRoute) },
                             onNavigateToGrammar = { navigateToTopLevel(GramatikaRoute) },
                             onNavigateToQuiz = { navigateToTopLevel(KuisRoute) },
-                            onNavigateToProgress = { navigateToTopLevel(ProgresRoute) },
+                            onNavigateToProgress = {
+                                viewModel.selectProgressTab(0)
+                                navigateToTopLevel(ProgresRoute)
+                            },
+                            onNavigateToLeaderboard = {
+                                viewModel.selectProgressTab(1)
+                                navigateToTopLevel(ProgresRoute)
+                            },
+                        )
+                    }
+                    composable<AksaraRoute> {
+                        AksaraScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onSelectLanguage = viewModel::selectLanguage,
+                            onSelectLevel = { level -> viewModel.selectLevel(level, showMessage) },
+                            onToggleMastered = viewModel::toggleScriptMastered,
+                            onStartScriptQuiz = {
+                                viewModel.startQuiz(QuizMode.SCRIPT)
+                                navigateToTopLevel(KuisRoute)
+                            },
+                            onSpeak = { text, lang -> ttsSpeaker.speak(text, lang) },
                         )
                     }
                     composable<KartuRoute> {
@@ -282,6 +383,7 @@ fun SoraLingoApp(
                             onSelectCategory = viewModel::selectCategory,
                             onSelectFilter = viewModel::selectFlashcardFilter,
                             onToggleRomaji = viewModel::toggleRomaji,
+                            onOpenScripts = { navController.navigate(AksaraRoute) },
                             onRateCard = viewModel::rateFlashcard,
                             onSpeak = { text, lang -> ttsSpeaker.speak(text, lang) },
                         )
@@ -303,7 +405,12 @@ fun SoraLingoApp(
                             quizState = quizState,
                             onSelectLanguage = viewModel::selectLanguage,
                             onSelectLevel = { level -> viewModel.selectLevel(level, showMessage) },
-                            onStartQuiz = { mode -> viewModel.startQuiz(mode) },
+                            onStartQuiz = { mode ->
+                                viewModel.startQuiz(
+                                    mode = mode,
+                                    onBlockedMessage = showMessage
+                                )
+                            },
                             onSelectOption = viewModel::selectQuizOption,
                             onToggleToken = viewModel::toggleSentenceToken,
                             onRemoveTokenAt = viewModel::removeBuiltTokenAt,
@@ -317,6 +424,12 @@ fun SoraLingoApp(
                     composable<ProgresRoute> {
                         ProgressScreen(
                             uiState = uiState,
+                            leaderboardState = leaderboardState,
+                            selectedTabIndex = progressTabIndex,
+                            isSyncingCloud = isSyncingCloud,
+                            onSelectTab = viewModel::selectProgressTab,
+                            onSyncCloudNow = { viewModel.syncCloudNow(showMessage) },
+                            onSignOut = viewModel::signOut,
                             onSetDailyGoalXp = viewModel::setDailyGoalXp,
                             onUpdateReminder = viewModel::updateReminder,
                             onShowMessage = showMessage,

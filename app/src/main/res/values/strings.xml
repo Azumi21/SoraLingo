@@ -10,4 +10,10 @@
     <string name="reminder_channel_desc">Notifikasi harian untuk menjaga konsistensi belajar Bahasa Jepang dan Korea</string>
     <string name="reminder_notif_title">Waktunya belajar 5 menit di SoraLingo</string>
     <string name="reminder_notif_body">Jaga streak belajarmu hari ini! Kartu memori dan kuis singkat menantimu.</string>
+    <string name="auth_title">Masuk ke SoraLingo</string>
+    <string name="auth_subtitle">Masuk dengan akun Google untuk menyimpan progres belajarmu dan bersaing di peringkat pengguna.</string>
+    <string name="auth_google_button">Masuk dengan Google</string>
+    <string name="auth_google_only_note">Akses khusus menggunakan akun Google yang aman melalui Credential Manager.</string>
+    <string name="leaderboard_title">Peringkat Akun</string>
+    <string name="sign_out_label">Keluar Akun</string>
 </resources>

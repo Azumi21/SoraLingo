@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.School
@@ -68,6 +69,7 @@ import com.example.data.model.QuizMode
 import com.example.data.model.QuizQuestion
 import com.example.ui.components.LanguageSelectorPill
 import com.example.ui.components.LevelProgressionStrip
+import com.example.ui.components.LevelReadinessChecklist
 import com.example.ui.components.SpeakerIconButton
 import com.example.ui.components.XpBadgePill
 import com.example.ui.theme.LocalSoraColors
@@ -158,7 +160,7 @@ private fun QuizHubView(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Lulus tes setiap tingkat (min. 70%) untuk membuka tingkat berikutnya",
+                        text = "Penuhi syarat belajar lalu lulus Ujian Resmi tanpa Romaji (min. ${uiState.activeReadiness?.passingPercent ?: 80}%)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -180,8 +182,10 @@ private fun QuizHubView(
                 )
             }
 
-            // Highlighted Level Promotion Exam Card
+            // Highlighted Level Promotion Exam Card + Readiness Checklist
             item {
+                val readiness = uiState.activeReadiness
+                val examUnlocked = readiness?.isExamEligible == true
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -190,69 +194,92 @@ private fun QuizHubView(
                         .testTag("quiz_mode_level_exam"),
                     shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(
-                        containerColor = if (activeLevel?.isPassed == true) {
-                            soraColors.successContainer.copy(alpha = 0.7f)
-                        } else {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+                        containerColor = when {
+                            activeLevel?.isPassed == true -> soraColors.successContainer.copy(alpha = 0.7f)
+                            examUnlocked -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+                            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                         }
                     ),
                     border = BorderStroke(
                         1.5.dp,
-                        if (activeLevel?.isPassed == true) soraColors.success else MaterialTheme.colorScheme.primary
+                        when {
+                            activeLevel?.isPassed == true -> soraColors.success
+                            examUnlocked -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.outlineVariant
+                        }
                     )
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.size(54.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.School,
-                                    contentDescription = null,
-                                    tint = if (activeLevel?.isPassed == true) {
-                                        soraColors.success
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier.size(54.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (examUnlocked || activeLevel?.isPassed == true) {
+                                            Icons.Rounded.School
+                                        } else {
+                                            Icons.Rounded.Lock
+                                        },
+                                        contentDescription = null,
+                                        tint = when {
+                                            activeLevel?.isPassed == true -> soraColors.success
+                                            examUnlocked -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = if (nextLevel != null) {
+                                        "Ujian Resmi $activeCode → ${nextLevel.levelCode}"
                                     } else {
-                                        MaterialTheme.colorScheme.primary
+                                        "Ujian Akhir Tingkat Puncak $activeCode"
                                     },
-                                    modifier = Modifier.size(28.dp)
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = when {
+                                        activeLevel?.isPassed == true ->
+                                            "Sudah lulus (${activeLevel.bestExamScore}%) • Ketuk untuk mengulang ujian"
+                                        examUnlocked ->
+                                            "${readiness?.examQuestionCount ?: 15} soal tanpa Romaji • Lulus min. ${readiness?.passingPercent ?: 80}% (+80 XP)"
+                                        else ->
+                                            "Terkunci — lengkapi syarat belajar di bawah ini terlebih dahulu"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = if (nextLevel != null) {
-                                    "Tes Kenaikan $activeCode → ${nextLevel.levelCode}"
-                                } else {
-                                    "Ujian Akhir Tingkat Puncak $activeCode"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (activeLevel?.isPassed == true) {
-                                    "Sudah lulus (${activeLevel.bestExamScore}%) • Ketuk untuk mengulang ujian"
-                                } else {
-                                    "8 soal terpadu • Nilai lulus minimal 70% (+50 XP bonus)"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = "Mulai tes kenaikan tingkat"
                             )
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = "Mulai tes kenaikan tingkat"
-                        )
+
+                        if (readiness != null && activeLevel?.isPassed != true) {
+                            LevelReadinessChecklist(
+                                readiness = readiness,
+                                language = activeLang
+                            )
+                        }
                     }
                 }
             }
@@ -540,18 +567,42 @@ private fun ActiveQuizView(
                                 color = MaterialTheme.colorScheme.primary
                             )
 
-                            Text(
-                                text = question.primaryDisplay,
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            if (question is QuizQuestion.MultipleChoice && !question.passageText.isNullOrBlank()) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Text(
+                                        text = question.passageText,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(14.dp)
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = question.primaryDisplay,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
 
-                            if (showRomaji && !question.secondaryHint.isNullOrBlank()) {
+                            val allowRomajiHint = showRomaji && quizState.mode != QuizMode.LEVEL_EXAM
+                            if (allowRomajiHint && !question.secondaryHint.isNullOrBlank()) {
                                 Text(
                                     text = question.secondaryHint ?: "",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else if (quizState.mode == QuizMode.LEVEL_EXAM) {
+                                Text(
+                                    text = "Mode Ujian Resmi • Tanpa bantuan Romaji (Min. ${quizState.passingPercentRequired}%)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.tertiary
                                 )
                             }
                         }
@@ -845,8 +896,8 @@ private fun QuizResultSummaryView(
                         isPromotionExam && quizState.passedPromotionExam ->
                             "Lulus Ujian ${quizState.levelCode}!"
                         isPromotionExam ->
-                            "Belum Mencapai 70%"
-                        accuracy >= 70 -> "Luar Biasa!"
+                            "Belum Mencapai ${quizState.passingPercentRequired}%"
+                        accuracy >= 80 -> "Luar Biasa!"
                         else -> "Kerja Bagus!"
                     },
                     style = MaterialTheme.typography.headlineMedium,
@@ -856,9 +907,9 @@ private fun QuizResultSummaryView(
                 Text(
                     text = when {
                         isPromotionExam && quizState.newlyUnlockedLevelCode != null ->
-                            "Selamat! Kamu lulus Tes Kenaikan ${quizState.levelCode} dan berhasil membuka tingkat ${quizState.newlyUnlockedLevelCode}."
+                            "Selamat! Kamu lulus Ujian Resmi ${quizState.levelCode} dan berhasil membuka tingkat ${quizState.newlyUnlockedLevelCode}."
                         isPromotionExam && !quizState.passedPromotionExam ->
-                            "Nilai minimum untuk membuka tingkat berikutnya adalah 70%. Ulangi kartu memori dan tata bahasa ${quizState.levelCode}, lalu coba lagi!"
+                            "Nilai minimum kelulusan ${quizState.levelCode} adalah ${quizState.passingPercentRequired}%. Pelajari lagi aksara, kosakata, dan tata bahasa ${quizState.levelCode}, lalu coba lagi!"
                         else ->
                             "Kamu menyelesaikan ${quizState.mode?.title ?: "kuis"} untuk ${quizState.language.displayName} (${quizState.levelCode})."
                     },

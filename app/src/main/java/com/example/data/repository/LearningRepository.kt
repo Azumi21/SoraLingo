@@ -6,6 +6,7 @@ import com.example.data.local.KoreanAdvancedSeedData
 import com.example.data.local.KoreanSeedData
 import com.example.data.local.LevelSeedData
 import com.example.data.local.QuizSeedData
+import com.example.data.local.ScriptSeedData
 import com.example.data.local.SoraLingoDao
 import com.example.data.local.UserPreferences
 import com.example.data.local.UserPreferencesRepository
@@ -14,15 +15,18 @@ import com.example.data.model.FlashcardEntity
 import com.example.data.model.GrammarLessonEntity
 import com.example.data.model.LanguageTrack
 import com.example.data.model.LevelProgressEntity
+import com.example.data.model.LevelReadinessStatus
 import com.example.data.model.QuizMode
 import com.example.data.model.QuizQuestion
 import com.example.data.model.QuizResultEntity
+import com.example.data.model.ScriptCharacterEntity
+import com.example.data.model.ScriptType
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.ceil
 
 class LearningRepository(
     private val dao: SoraLingoDao,
@@ -30,6 +34,7 @@ class LearningRepository(
 ) {
     val preferencesFlow: Flow<UserPreferences> = prefsRepo.preferencesFlow
     val allLevelsFlow: Flow<List<LevelProgressEntity>> = dao.observeAllLevels()
+    val allScriptsFlow: Flow<List<ScriptCharacterEntity>> = dao.observeAllScripts()
     val allFlashcardsFlow: Flow<List<FlashcardEntity>> = dao.observeAllFlashcards()
     val allGrammarFlow: Flow<List<GrammarLessonEntity>> = dao.observeAllGrammarLessons()
     val allDailyProgressFlow: Flow<List<DailyProgressEntity>> = dao.observeAllDailyProgress()
@@ -39,6 +44,10 @@ class LearningRepository(
         val allSeedLevels = LevelSeedData.allLevels()
         if (dao.getLevelCount() < allSeedLevels.size) {
             dao.insertLevels(allSeedLevels)
+        }
+        val allSeedScripts = ScriptSeedData.allCharacters()
+        if (dao.getScriptCount() < allSeedScripts.size) {
+            dao.insertScripts(allSeedScripts)
         }
         val allSeedCards = JapaneseSeedData.flashcards() +
             JapaneseAdvancedSeedData.flashcards() +
@@ -86,6 +95,13 @@ class LearningRepository(
         prefsRepo.setReminderSettings(enabled, hour, minute)
     }
 
+    suspend fun setScriptMastered(scriptId: String, mastered: Boolean, previouslyMastered: Boolean) {
+        dao.updateScriptMastered(scriptId, mastered)
+        if (mastered && !previouslyMastered) {
+            addDailyProgress(xpGain = 5)
+        }
+    }
+
     suspend fun recordFlashcardReview(cardId: String, masteryLevel: Int) {
         val now = System.currentTimeMillis()
         val intervalMillis = when (masteryLevel) {
@@ -124,21 +140,37 @@ class LearningRepository(
         if (targetLevel == null || !targetLevel.isUnlocked) {
             return emptyList()
         }
+
         val cards = dao.getFlashcardsOnce(language.code)
         val grammar = dao.getGrammarLessonsOnce(language.code)
+        val scripts = dao.getScriptsOnce(language.code)
+
+        if (mode == QuizMode.LEVEL_EXAM) {
+            val readiness = computeReadinessStatus(
+                language = language.code,
+                levelCode = levelCode,
+                cards = cards.filter { it.levelCode == levelCode },
+                grammar = grammar.filter { it.levelCode == levelCode },
+                scripts = scripts,
+            )
+            if (!readiness.isExamEligible) {
+                return emptyList()
+            }
+        }
+
         return QuizSeedData.buildQuiz(
             language = language,
             levelCode = levelCode,
             mode = mode,
             flashcards = cards,
-            grammarLessons = grammar
+            grammarLessons = grammar,
+            scriptCharacters = scripts,
         )
     }
 
     /**
-     * Records quiz completion and, if it was a LEVEL_EXAM with >= 70% score,
+     * Records quiz completion and, if it was a LEVEL_EXAM meeting the level's passingPercent (80%/85%),
      * marks the current level passed and unlocks the immediate next level (never skipping).
-     * Returns the newly unlocked level code if a promotion occurred, or null otherwise.
      */
     suspend fun recordQuizCompletion(
         language: LanguageTrack,
@@ -150,7 +182,8 @@ class LearningRepository(
     ): String? {
         val safeTotal = totalQuestions.coerceAtLeast(1)
         val scorePercent = (score * 100) / safeTotal
-        val passedExam = mode == QuizMode.LEVEL_EXAM && scorePercent >= PASSING_EXAM_PERCENT
+        val requiredPercent = LevelSeedData.ruleFor(language.code, levelCode).passingPercent
+        val passedExam = mode == QuizMode.LEVEL_EXAM && scorePercent >= requiredPercent
 
         var newlyUnlockedLevelCode: String? = null
         var finalXp = xpEarned
@@ -166,7 +199,7 @@ class LearningRepository(
                     scorePercent = scorePercent
                 )
                 if (passedExam) {
-                    finalXp += 50
+                    finalXp += 80
                     val nextLevel = levels.firstOrNull { it.orderIndex == currentLevel.orderIndex + 1 }
                     if (nextLevel != null && !nextLevel.isUnlocked) {
                         dao.unlockLevelByOrder(language.code, nextLevel.orderIndex)
@@ -209,9 +242,85 @@ class LearningRepository(
         )
     }
 
+    suspend fun restoreFromCloudIfNeeded(
+        cloudTotalXp: Int,
+        highestJpLevel: String,
+        highestKrLevel: String,
+    ) {
+        ensureOfflineCurriculumSeeded()
+        val allDaily = dao.getDailyProgressTotalXpOnce()
+        if (allDaily == 0 && cloudTotalXp > 0) {
+            dao.upsertDailyProgress(
+                DailyProgressEntity(
+                    dateKey = "0000-cloud-sync",
+                    xpEarned = cloudTotalXp,
+                )
+            )
+        }
+
+        val jpLevels = dao.getLevelsForLanguageOnce(LanguageTrack.JAPANESE.code)
+        val targetJpOrder = jpLevels.firstOrNull { it.levelCode == highestJpLevel }?.orderIndex ?: 0
+        jpLevels.filter { it.orderIndex <= targetJpOrder && !it.isUnlocked }.forEach { level ->
+            dao.unlockLevelByOrder(LanguageTrack.JAPANESE.code, level.orderIndex)
+        }
+
+        val krLevels = dao.getLevelsForLanguageOnce(LanguageTrack.KOREAN.code)
+        val targetKrOrder = krLevels.firstOrNull { it.levelCode == highestKrLevel }?.orderIndex ?: 0
+        krLevels.filter { it.orderIndex <= targetKrOrder && !it.isUnlocked }.forEach { level ->
+            dao.unlockLevelByOrder(LanguageTrack.KOREAN.code, level.orderIndex)
+        }
+    }
+
     companion object {
-        const val PASSING_EXAM_PERCENT = 70
         private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+
+        fun computeReadinessStatus(
+            language: String,
+            levelCode: String,
+            cards: List<FlashcardEntity>,
+            grammar: List<GrammarLessonEntity>,
+            scripts: List<ScriptCharacterEntity>,
+        ): LevelReadinessStatus {
+            val rule = LevelSeedData.ruleFor(language, levelCode)
+            val masteredCards = cards.count { it.masteryLevel >= 2 }
+            val requiredCards = if (cards.isEmpty()) 0 else {
+                ceil(cards.size * rule.minCardMasteryRatio).toInt().coerceAtLeast(1)
+            }
+            val completedGrammar = grammar.count { it.isCompleted }
+            val requiredGrammar = if (rule.requireAllGrammar) grammar.size else 0
+
+            val masteredHira = scripts.count {
+                it.language == "jp" && it.scriptType == ScriptType.HIRAGANA.code && it.isMastered
+            }
+            val masteredKata = scripts.count {
+                it.language == "jp" && it.scriptType == ScriptType.KATAKANA.code && it.isMastered
+            }
+            val masteredKanji = scripts.count {
+                it.language == "jp" && it.scriptType == ScriptType.KANJI.code &&
+                    it.levelCode == levelCode && it.isMastered
+            }
+            val masteredHangul = scripts.count {
+                it.language == "kr" && it.isMastered
+            }
+
+            return LevelReadinessStatus(
+                levelCode = levelCode,
+                masteredCards = masteredCards,
+                requiredCards = requiredCards,
+                completedGrammar = completedGrammar,
+                requiredGrammar = requiredGrammar,
+                masteredHiragana = masteredHira,
+                requiredHiragana = rule.minHiraganaMastered,
+                masteredKatakana = masteredKata,
+                requiredKatakana = rule.minKatakanaMastered,
+                masteredKanji = masteredKanji,
+                requiredKanji = rule.minKanjiMastered,
+                masteredHangul = masteredHangul,
+                requiredHangul = rule.minHangulMastered,
+                examQuestionCount = rule.examQuestionCount,
+                passingPercent = rule.passingPercent,
+            )
+        }
 
         fun todayDateKey(): String = dateFormat.format(Date())
 

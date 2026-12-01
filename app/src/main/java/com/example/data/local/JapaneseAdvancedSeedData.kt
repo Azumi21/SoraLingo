@@ -24,6 +24,11 @@ object JapaneseAdvancedSeedData {
         FlashcardEntity("jp_n4_08", "jp", "N4", VocabCategory.TRAVEL.label, "交通", "Kōtsū", "Lalu lintas / Transportasi", "ここは交通が便利です。", "Koko wa kōtsū ga benri desu.", "Di sini akses transportasinya praktis.", "Sering muncul pada istilah 交通費 (biaya transportasi)."),
         FlashcardEntity("jp_n4_09", "jp", "N4", VocabCategory.FOOD.label, "料理", "Ryōri", "Masakan / Memasak", "日本料理を作るのが好きです。", "Nihon ryōri o tsukuru no ga suki desu.", "Saya suka memasak masakan Jepang.", "Bisa menjadi kata benda maupun kata kerja (料理する)."),
         FlashcardEntity("jp_n4_10", "jp", "N4", VocabCategory.NUMBERS.label, "最近", "Saikin", "Akhir-akhir ini / Belakangan", "最近、日本語が上手になりましたね。", "Saikin, Nihongo ga jōzu ni narimashita ne.", "Akhir-akhir ini bahasa Jepangmu makin mahir ya.", "Menunjukkan rentang waktu dari beberapa waktu lalu hingga kini."),
+        FlashcardEntity("jp_n4_11", "jp", "N4", VocabCategory.TRAVEL.label, "予約", "Yoyaku", "Reservasi / Pemesanan", "ホテルをネットで予約しました。", "Hoteru o netto de yoyaku shimashita.", "Saya memesan hotel melalui internet.", "Dipakai untuk tiket, hotel, maupun kursi restoran."),
+        FlashcardEntity("jp_n4_12", "jp", "N4", VocabCategory.DAILY.label, "説明", "Setsumei", "Penjelasan", "先生が文法をわかりやすく説明しました。", "Sensei ga bunpō o wakariyasuku setsumei shimashita.", "Guru menjelaskan tata bahasa dengan mudah dipahami.", "Kata kerja: 説明する (menjelaskan)."),
+        FlashcardEntity("jp_n4_13", "jp", "N4", VocabCategory.DAILY.label, "必要", "Hitsuyō", "Perlu / Dibutuhkan", "パスポートが必要です。", "Pasupōto ga hitsuyō desu.", "Paspor diperlukan.", "Kata sifat-na yang memakai partikel が untuk hal yang dibutuhkan."),
+        FlashcardEntity("jp_n4_14", "jp", "N4", VocabCategory.TRAVEL.label, "景色", "Keshiki", "Pemandangan", "山の上からきれいな景色が見えます。", "Yama no ue kara kirei na keshiki ga miemasu.", "Dari puncak gunung terlihat pemandangan yang indah.", "Khusus untuk pemandangan alam atau kota yang luas."),
+        FlashcardEntity("jp_n4_15", "jp", "N4", VocabCategory.FOOD.label, "味", "Aji", "Rasa (makanan/minuman)", "このスープはちょうどいい味ですね。", "Kono sūpu wa chōdo ii aji desu ne.", "Sup ini rasanya pas sekali ya.", "Dipakai untuk rasa masakan maupun kesan cita rasa."),
 
         // ==================== JLPT N3 ====================
         FlashcardEntity("jp_n3_01", "jp", "N3", VocabCategory.DAILY.label, "協力", "Kyōryoku", "Kerja sama", "皆さんの協力が必要です。", "Minasan no kyōryoku ga hitsuyō desu.", "Kerja sama Anda semua sangat diperlukan.", "Sering muncul di pengumuman resmi dan lingkungan kerja."),
@@ -133,6 +138,30 @@ object JapaneseAdvancedSeedData {
                     GrammarExercise("Pilih bentuk kata kerja sebelum ことができます:", "日本語を ___ ことができます。", "Nihongo o ___ koto ga dekimasu.", listOf("話す", "話します", "話して"), 0, "Sebelum こと selalu gunakan bentuk kamus (話す)."),
                     GrammarExercise("Lengkapi pola kemampuan:", "車で駅まで行く ___ ができます。", "Kuruma de eki made iku ___ ga dekimasu.", listOf("こと", "もの", "とき"), 0, "こと mengubah kata kerja menjadi frasa benda sebelum ができます."),
                     GrammarExercise("Pilih arti 'tidak bisa berenang':", "私は泳ぐ ___ 。", "Watashi wa oyogu ___ .", listOf("ことができません", "ことができます", "ことにします"), 0, "ができません berarti tidak mampu/tidak bisa."),
+                )
+            )
+        ),
+        GrammarLessonEntity(
+            id = "jp_n4_g_04",
+            language = "jp",
+            levelCode = "N4",
+            orderIndex = 4,
+            title = "Mencoba Melakukan: ～てみます",
+            levelLabel = "N4 • Modul 4",
+            patternFormula = "[Bentuk て Kata Kerja] + みます",
+            explanation = "Gunakan ～てみます saat ingin mencoba melakukan suatu tindakan untuk mengetahui hasilnya ('mencoba ...').",
+            examplesJson = json.encodeToString(
+                listOf(
+                    GrammarExample("日本の抹茶を飲んでみます。", "Nihon no matcha o nonde mimasu.", "Saya akan mencoba minum matcha Jepang.", "飲んでみます"),
+                    GrammarExample("この靴を履いてみてもいいですか。", "Kono kutsu o haite mite mo ii desu ka.", "Bolehkah saya mencoba memakai sepatu ini?", "履いてみて"),
+                    GrammarExample("難しいですが、やってみます。", "Muzukashii desu ga, yatte mimasu.", "Memang sulit, tapi saya akan mencobanya.", "やってみます"),
+                )
+            ),
+            exercisesJson = json.encodeToString(
+                listOf(
+                    GrammarExercise("Ubah '食べます' (makan) ke bentuk 'mencoba makan':", "納豆を ___ たいです。", "Nattō o ___ tai desu.", listOf("食べてみ", "食べますみ", "食べるみ"), 0, "Bentuk て dari 食べます adalah 食べて, lalu + み + たいです -> 食べてみたい."),
+                    GrammarExercise("Pilih kalimat 'Saya mencoba berbicara dengan guru':", "先生に ___ みました。", "Sensei ni ___ mimashita.", listOf("話して", "話す", "話した"), 0, "～てみる selalu didahului kata kerja bentuk て (話して)."),
+                    GrammarExercise("Lengkapi ajakan 'Mari coba pergi bersama':", "一度、京都へ行って ___ 。", "Ichido, Kyōto e itte ___ .", listOf("みましょう", "みますか", "みるです"), 0, "Ajakan sopan dari みます adalah みましょう -> 行ってみましょう."),
                 )
             )
         ),

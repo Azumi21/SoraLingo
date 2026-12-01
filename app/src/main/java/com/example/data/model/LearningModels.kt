@@ -14,13 +14,13 @@ enum class LanguageTrack(
         code = "jp",
         displayName = "Bahasa Jepang",
         nativeLabel = "日本語",
-        scriptSubtitle = "Jalur JLPT: N5 hingga N1"
+        scriptSubtitle = "Hiragana, Katakana, Kanji • JLPT N5–N1"
     ),
     KOREAN(
         code = "kr",
         displayName = "Bahasa Korea",
         nativeLabel = "한국어",
-        scriptSubtitle = "Jalur TOPIK: Tingkat 1 hingga 6"
+        scriptSubtitle = "Hangul, Batchim • TOPIK 1–6"
     );
 
     companion object {
@@ -39,6 +39,53 @@ enum class VocabCategory(val label: String) {
     ADVANCED("Lanjutan & Akademik"),
 }
 
+enum class ScriptType(val code: String, val label: String) {
+    HIRAGANA("hiragana", "Hiragana"),
+    KATAKANA("katakana", "Katakana"),
+    KANJI("kanji", "Kanji"),
+    HANGUL_VOWEL("hangul_vowel", "Vokal"),
+    HANGUL_CONSONANT("hangul_consonant", "Konsonan"),
+    HANGUL_COMBO("hangul_combo", "Kombinasi & Batchim"),
+}
+
+data class LevelRequirementRule(
+    val examQuestionCount: Int,
+    val passingPercent: Int,
+    val minCardMasteryRatio: Float,
+    val requireAllGrammar: Boolean = true,
+    val minHiraganaMastered: Int = 0,
+    val minKatakanaMastered: Int = 0,
+    val minKanjiMastered: Int = 0,
+    val minHangulMastered: Int = 0,
+)
+
+data class LevelReadinessStatus(
+    val levelCode: String,
+    val masteredCards: Int,
+    val requiredCards: Int,
+    val completedGrammar: Int,
+    val requiredGrammar: Int,
+    val masteredHiragana: Int,
+    val requiredHiragana: Int,
+    val masteredKatakana: Int,
+    val requiredKatakana: Int,
+    val masteredKanji: Int,
+    val requiredKanji: Int,
+    val masteredHangul: Int,
+    val requiredHangul: Int,
+    val examQuestionCount: Int,
+    val passingPercent: Int,
+) {
+    val isVocabReady: Boolean get() = masteredCards >= requiredCards
+    val isGrammarReady: Boolean get() = completedGrammar >= requiredGrammar
+    val isScriptReady: Boolean
+        get() = masteredHiragana >= requiredHiragana &&
+            masteredKatakana >= requiredKatakana &&
+            masteredKanji >= requiredKanji &&
+            masteredHangul >= requiredHangul
+    val isExamEligible: Boolean get() = isVocabReady && isGrammarReady && isScriptReady
+}
+
 @Entity(tableName = "level_progress")
 data class LevelProgressEntity(
     @PrimaryKey val levelId: String, // e.g. JP_N5 .. JP_N1, KR_T1 .. KR_T6
@@ -50,6 +97,27 @@ data class LevelProgressEntity(
     val isUnlocked: Boolean = false,
     val isPassed: Boolean = false,
     val bestExamScore: Int = 0, // 0..100 percentage
+)
+
+@Entity(tableName = "script_characters")
+data class ScriptCharacterEntity(
+    @PrimaryKey val id: String,
+    val language: String,
+    val scriptType: String,
+    val levelCode: String,
+    val orderIndex: Int,
+    val rowGroup: String,
+    val symbol: String,
+    val reading: String,
+    val onyomi: String = "",
+    val kunyomi: String = "",
+    val meaning: String,
+    val strokeCount: Int = 1,
+    val mnemonicTip: String,
+    val sampleWord: String,
+    val sampleReading: String,
+    val sampleMeaning: String,
+    val isMastered: Boolean = false,
 )
 
 @Entity(tableName = "flashcards")
@@ -135,14 +203,14 @@ enum class QuizMode(
 ) {
     LEVEL_EXAM(
         id = "UJIAN_TINGKAT",
-        title = "Tes Kenaikan Tingkat",
-        subtitle = "Syarat wajib minimal 70% untuk membuka tingkat berikutnya",
+        title = "Tes Kenaikan Tingkat Resmi",
+        subtitle = "Ujian terpadu tanpa Romaji (Aksara/Kanji, Kosakata, Gramatika & Bacaan)",
         xpRewardPerCorrect = 20
     ),
     MIXED(
         id = "CAMPURAN",
         title = "Kuis Harian Campuran",
-        subtitle = "Kosakata, tata bahasa, dan susun kalimat sesuai tingkat aktif",
+        subtitle = "Kosakata, tata bahasa, bacaan, dan susun kalimat sesuai tingkat aktif",
         xpRewardPerCorrect = 15
     ),
     VOCABULARY(
@@ -153,9 +221,9 @@ enum class QuizMode(
     ),
     SCRIPT(
         id = "AKSARA",
-        title = "Aksara & Pelafalan",
-        subtitle = "Kenali Hiragana, Katakana, dan Hangul dasar",
-        xpRewardPerCorrect = 12
+        title = "Aksara, Kana, Kanji & Hangul",
+        subtitle = "Kenali Hiragana, Katakana, Kanji bertingkat, dan Hangul",
+        xpRewardPerCorrect = 14
     ),
     SENTENCE(
         id = "KALIMAT",
@@ -186,6 +254,7 @@ sealed interface QuizQuestion {
         val options: List<String>,
         val correctIndex: Int,
         override val explanation: String,
+        val passageText: String? = null,
     ) : QuizQuestion
 
     data class SentenceBuilder(
