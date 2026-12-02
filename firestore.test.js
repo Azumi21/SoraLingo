@@ -108,12 +108,15 @@ test("User profile: owner create, partial update, and optional null-omitted payl
   await assertFails(bobDb.collection("users").doc(ALICE_UID).update({ totalXp: 9999 }));
   await assertFails(aliceDb.collection("users").get());
 
-  // Partial update keeping userId and createdAt unchanged
+  // Partial update keeping userId and createdAt unchanged (mirrors Kotlin updateUserMap)
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
       displayName: "Azmi JLPT N4",
+      email: "azmi@example.com",
+      photoUrl: "https://example.com/avatar.png",
       selectedLanguage: "kr",
       highestJpLevel: "N4",
+      highestKrLevel: "TOPIK 1",
       totalXp: 280,
       currentStreak: 4,
       masteredCount: 24,
@@ -200,15 +203,26 @@ test("Leaderboard: owner create/update without PII succeeds, filtered query succ
     })
   );
 
-  // Alice partial update succeeds
+  // Alice partial update succeeds (mirrors exact Kotlin updateLbMap including compressed avatar data URI)
   await assertSucceeds(
     aliceDb.collection("leaderboard").doc(ALICE_UID).update({
       displayName: "Azmi Sora",
+      photoUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8U",
+      visibility: "PUBLIC",
       highestJpLevel: "N3",
+      highestKrLevel: "TOPIK 2",
       totalXp: 700,
       currentStreak: 6,
       masteredCount: 50,
       completedGrammarCount: 12,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject oversized photoUrl (> 24000 chars)
+  await assertFails(
+    aliceDb.collection("leaderboard").doc(ALICE_UID).update({
+      photoUrl: "data:image/jpeg;base64," + "A".repeat(25000),
       updatedAt: new Date(Date.now() - 1000),
     })
   );

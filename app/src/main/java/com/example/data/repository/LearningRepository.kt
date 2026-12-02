@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import com.example.data.local.JapaneseAdvancedSeedData
 import com.example.data.local.JapaneseSeedData
+import com.example.data.local.JapaneseVocabExpansionSeedData
 import com.example.data.local.KoreanAdvancedSeedData
 import com.example.data.local.KoreanSeedData
 import com.example.data.local.LevelSeedData
@@ -10,6 +11,7 @@ import com.example.data.local.ScriptSeedData
 import com.example.data.local.SoraLingoDao
 import com.example.data.local.UserPreferences
 import com.example.data.local.UserPreferencesRepository
+import com.example.data.local.VocabBankLoader
 import com.example.data.model.DailyProgressEntity
 import com.example.data.model.FlashcardEntity
 import com.example.data.model.GrammarLessonEntity
@@ -21,7 +23,10 @@ import com.example.data.model.QuizQuestion
 import com.example.data.model.QuizResultEntity
 import com.example.data.model.ScriptCharacterEntity
 import com.example.data.model.ScriptType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -49,10 +54,14 @@ class LearningRepository(
         if (dao.getScriptCount() < allSeedScripts.size) {
             dao.insertScripts(allSeedScripts)
         }
-        val allSeedCards = JapaneseSeedData.flashcards() +
-            JapaneseAdvancedSeedData.flashcards() +
-            KoreanSeedData.flashcards() +
-            KoreanAdvancedSeedData.flashcards()
+        val allSeedCards = withContext(Dispatchers.IO) {
+            JapaneseSeedData.flashcards() +
+                JapaneseAdvancedSeedData.flashcards() +
+                JapaneseVocabExpansionSeedData.flashcards() +
+                KoreanSeedData.flashcards() +
+                KoreanAdvancedSeedData.flashcards() +
+                VocabBankLoader.loadExpandedFlashcards()
+        }
         if (dao.getFlashcardCount() < allSeedCards.size) {
             dao.insertFlashcards(allSeedCards)
         }
@@ -93,6 +102,10 @@ class LearningRepository(
 
     suspend fun setReminderSettings(enabled: Boolean, hour: Int, minute: Int) {
         prefsRepo.setReminderSettings(enabled, hour, minute)
+    }
+
+    suspend fun setProfileOverrides(displayName: String?, photoUrl: String?) {
+        prefsRepo.setProfileOverrides(displayName, photoUrl)
     }
 
     suspend fun setScriptMastered(scriptId: String, mastered: Boolean, previouslyMastered: Boolean) {
@@ -246,8 +259,22 @@ class LearningRepository(
         cloudTotalXp: Int,
         highestJpLevel: String,
         highestKrLevel: String,
+        cloudDisplayName: String? = null,
+        cloudPhotoUrl: String? = null,
     ) {
         ensureOfflineCurriculumSeeded()
+        val currentPrefs = prefsRepo.preferencesFlow.first()
+        if (currentPrefs.customDisplayName == null && !cloudDisplayName.isNullOrBlank()) {
+            prefsRepo.setProfileOverrides(
+                displayName = cloudDisplayName,
+                photoUrl = currentPrefs.customPhotoUrl ?: cloudPhotoUrl,
+            )
+        } else if (currentPrefs.customPhotoUrl == null && !cloudPhotoUrl.isNullOrBlank()) {
+            prefsRepo.setProfileOverrides(
+                displayName = currentPrefs.customDisplayName,
+                photoUrl = cloudPhotoUrl,
+            )
+        }
         val allDaily = dao.getDailyProgressTotalXpOnce()
         if (allDaily == 0 && cloudTotalXp > 0) {
             dao.upsertDailyProgress(

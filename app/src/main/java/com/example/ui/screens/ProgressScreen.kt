@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -79,9 +80,13 @@ fun ProgressScreen(
     leaderboardState: CloudUiState<List<LeaderboardEntry>>,
     selectedTabIndex: Int,
     isSyncingCloud: Boolean,
+    isDeletingAccount: Boolean,
+    isSavingProfile: Boolean,
     onSelectTab: (Int) -> Unit,
     onSyncCloudNow: () -> Unit,
+    onUpdateProfile: (String, String?, Uri?, (Boolean, String) -> Unit) -> Unit,
     onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit,
     onSetDailyGoalXp: (Int) -> Unit,
     onUpdateReminder: (enabled: Boolean, hour: Int, minute: Int) -> Unit,
     onShowMessage: (String) -> Unit,
@@ -90,6 +95,25 @@ fun ProgressScreen(
     val context = LocalContext.current
     val prefs = uiState.preferences
     var showTimePicker by remember { mutableStateOf(false) }
+    var showEditProfileDialog by remember { mutableStateOf(false) }
+
+    if (showEditProfileDialog) {
+        AccountSettingsDialog(
+            currentDisplayName = uiState.userDisplayName,
+            currentPhotoUrl = uiState.userPhotoUrl,
+            googleDefaultPhotoUrl = uiState.googleDefaultPhotoUrl,
+            isSaving = isSavingProfile,
+            onDismiss = { showEditProfileDialog = false },
+            onSave = { newName, selectedPhoto, pickedUri ->
+                onUpdateProfile(newName, selectedPhoto, pickedUri) { success, message ->
+                    if (success) {
+                        showEditProfileDialog = false
+                    }
+                    onShowMessage(message)
+                }
+            }
+        )
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -222,8 +246,11 @@ fun ProgressScreen(
                             email = uiState.userEmail,
                             photoUrl = uiState.userPhotoUrl,
                             isSyncing = isSyncingCloud,
+                            isDeletingAccount = isDeletingAccount,
+                            onEditProfile = { showEditProfileDialog = true },
                             onSyncNow = onSyncCloudNow,
                             onSignOut = onSignOut,
+                            onDeleteAccount = onDeleteAccount,
                         )
                     }
 

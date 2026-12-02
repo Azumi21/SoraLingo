@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Refresh
@@ -32,6 +37,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,8 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +65,7 @@ import coil.compose.AsyncImage
 import com.example.data.remote.CloudUiState
 import com.example.data.remote.LeaderboardEntry
 import com.example.ui.theme.LocalSoraColors
+import com.example.utils.AvatarImageHelper
 
 @Composable
 fun GoogleAccountCard(
@@ -64,11 +73,15 @@ fun GoogleAccountCard(
     email: String?,
     photoUrl: String?,
     isSyncing: Boolean,
+    isDeletingAccount: Boolean,
+    onEditProfile: () -> Unit,
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showSignOutConfirm by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     if (showSignOutConfirm) {
         AlertDialog(
@@ -86,8 +99,8 @@ fun GoogleAccountCard(
                         onSignOut()
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 ) {
                     Text("Keluar")
@@ -101,80 +114,186 @@ fun GoogleAccountCard(
         )
     }
 
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Hapus Akun SoraLingo?") },
+            text = {
+                Text(
+                    "Akun \"$displayName\" beserta data peringkat XP, profil cloud, dan progres lokal di perangkat ini akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDeleteAccount()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("account_confirm_delete_btn")
+                ) {
+                    Text("Hapus Permanen")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            UserAvatar(
-                displayName = displayName,
-                photoUrl = photoUrl,
-                sizeDp = 48
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                UserAvatar(
+                    displayName = displayName,
+                    photoUrl = photoUrl,
+                    sizeDp = 50,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(
+                            enabled = !isDeletingAccount,
+                            role = Role.Button,
+                            onClick = onEditProfile
+                        )
                 )
-                if (!email.isNullOrBlank()) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = email,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = displayName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-                Text(
-                    text = if (isSyncing) "Menyinkronkan ke peringkat..." else "Terhubung dengan Akun Google",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            IconButton(
-                onClick = onSyncNow,
-                enabled = !isSyncing,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("account_sync_btn")
-            ) {
-                if (isSyncing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Sync,
-                        contentDescription = "Sinkronkan progres sekarang",
-                        tint = MaterialTheme.colorScheme.primary
+                    if (!email.isNullOrBlank()) {
+                        Text(
+                            text = email,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = when {
+                            isDeletingAccount -> "Menghapus akun..."
+                            isSyncing -> "Menyinkronkan ke peringkat..."
+                            else -> "Terhubung dengan Akun Google"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isDeletingAccount) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
                     )
                 }
+                IconButton(
+                    onClick = onSyncNow,
+                    enabled = !isSyncing && !isDeletingAccount,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("account_sync_btn")
+                ) {
+                    if (isSyncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Sync,
+                            contentDescription = "Sinkronkan progres sekarang",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
-            OutlinedButton(
-                onClick = { showSignOutConfirm = true },
+
+            FilledTonalButton(
+                onClick = onEditProfile,
+                enabled = !isDeletingAccount,
                 modifier = Modifier
+                    .fillMaxWidth()
                     .minimumInteractiveComponentSize()
-                    .testTag("account_signout_btn")
+                    .testTag("account_edit_profile_btn")
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Logout,
+                    imageVector = Icons.Rounded.Edit,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("Keluar")
+                Text("Atur Nama & Foto Profil")
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { showSignOutConfirm = true },
+                    enabled = !isDeletingAccount,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("account_signout_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Logout,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Keluar Akun")
+                }
+
+                OutlinedButton(
+                    onClick = { showDeleteConfirm = true },
+                    enabled = !isDeletingAccount,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("account_delete_btn")
+                ) {
+                    if (isDeletingAccount) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteForever,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text("Hapus Akun")
+                }
             }
         }
     }
@@ -624,6 +743,38 @@ fun UserAvatar(
     sizeDp: Int,
     modifier: Modifier = Modifier,
 ) {
+    val preset = remember(photoUrl) { findPresetAvatar(photoUrl) }
+    val dataUriBitmap = remember(photoUrl) {
+        if (AvatarImageHelper.isDataUri(photoUrl)) {
+            runCatching {
+                AvatarImageHelper.decodeDataUriBytes(photoUrl)?.let { bytes ->
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                }
+            }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    if (preset != null) {
+        val palette = presetAvatarPalette(preset.key)
+        Box(
+            modifier = modifier
+                .size(sizeDp.dp)
+                .clip(CircleShape)
+                .background(palette.container),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = preset.icon,
+                contentDescription = "Avatar ${preset.label} $displayName",
+                tint = palette.content,
+                modifier = Modifier.size((sizeDp * 0.54f).dp)
+            )
+        }
+        return
+    }
+
     val initial = displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "S"
     Box(
         modifier = modifier
@@ -638,7 +789,14 @@ fun UserAvatar(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onPrimaryContainer
         )
-        if (!photoUrl.isNullOrBlank()) {
+        if (dataUriBitmap != null) {
+            Image(
+                bitmap = dataUriBitmap,
+                contentDescription = "Foto profil $displayName",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else if (!photoUrl.isNullOrBlank() && !AvatarImageHelper.isDataUri(photoUrl)) {
             AsyncImage(
                 model = photoUrl,
                 contentDescription = "Foto profil $displayName",

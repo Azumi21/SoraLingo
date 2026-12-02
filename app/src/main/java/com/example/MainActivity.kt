@@ -168,6 +168,8 @@ fun SoraLingoApp(
     val leaderboardState by viewModel.leaderboardState.collectAsStateWithLifecycle()
     val progressTabIndex by viewModel.progressTabIndex.collectAsStateWithLifecycle()
     val isSyncingCloud by viewModel.isSyncingCloud.collectAsStateWithLifecycle()
+    val isDeletingAccount by viewModel.isDeletingAccount.collectAsStateWithLifecycle()
+    val isSavingProfile by viewModel.isSavingProfile.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -427,9 +429,13 @@ fun SoraLingoApp(
                             leaderboardState = leaderboardState,
                             selectedTabIndex = progressTabIndex,
                             isSyncingCloud = isSyncingCloud,
+                            isDeletingAccount = isDeletingAccount,
+                            isSavingProfile = isSavingProfile,
                             onSelectTab = viewModel::selectProgressTab,
                             onSyncCloudNow = { viewModel.syncCloudNow(showMessage) },
+                            onUpdateProfile = viewModel::updateProfile,
                             onSignOut = viewModel::signOut,
+                            onDeleteAccount = { viewModel.deleteAccount(context, showMessage) },
                             onSetDailyGoalXp = viewModel::setDailyGoalXp,
                             onUpdateReminder = viewModel::updateReminder,
                             onShowMessage = showMessage,

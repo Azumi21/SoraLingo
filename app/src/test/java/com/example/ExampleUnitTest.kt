@@ -3,11 +3,13 @@ package com.example
 import com.example.data.local.DokkaiSeedData
 import com.example.data.local.JapaneseAdvancedSeedData
 import com.example.data.local.JapaneseSeedData
+import com.example.data.local.JapaneseVocabExpansionSeedData
 import com.example.data.local.KoreanAdvancedSeedData
 import com.example.data.local.KoreanSeedData
 import com.example.data.local.LevelSeedData
 import com.example.data.local.QuizSeedData
 import com.example.data.local.ScriptSeedData
+import com.example.data.local.VocabBankLoader
 import com.example.data.model.DailyProgressEntity
 import com.example.data.model.GrammarExample
 import com.example.data.model.GrammarExercise
@@ -31,11 +33,49 @@ class ExampleUnitTest {
 
     @Test
     fun offlineCurriculumAndScriptsAreValidAcrossAllLevels() {
+        val expandedCards = VocabBankLoader.loadExpandedFlashcards()
         val allCards = JapaneseSeedData.flashcards() +
             JapaneseAdvancedSeedData.flashcards() +
+            JapaneseVocabExpansionSeedData.flashcards() +
             KoreanSeedData.flashcards() +
-            KoreanAdvancedSeedData.flashcards()
-        assertEquals(145, allCards.size)
+            KoreanAdvancedSeedData.flashcards() +
+            expandedCards
+        assertEquals(2430, allCards.size)
+        assertEquals(allCards.size, allCards.map { it.id }.distinct().size)
+
+        allCards.forEach { card ->
+            assertTrue("Empty nativeText on ${card.id}", card.nativeText.isNotBlank())
+            assertTrue("Empty readingText on ${card.id}", card.readingText.isNotBlank())
+            assertTrue("Empty meaningId on ${card.id}", card.meaningId.isNotBlank())
+            assertTrue("Empty exampleNative on ${card.id}", card.exampleNative.isNotBlank())
+            assertTrue("Empty exampleReading on ${card.id}", card.exampleReading.isNotBlank())
+            assertTrue("Empty exampleMeaning on ${card.id}", card.exampleMeaning.isNotBlank())
+            assertTrue("Empty culturalNote on ${card.id}", card.culturalNote.isNotBlank())
+        }
+
+        val duplicateHeadwords = allCards
+            .groupBy { "${it.language}:${it.levelCode}:${it.nativeText.trim()}" }
+            .filter { it.value.size > 1 }
+            .map { (key, list) -> "$key -> ${list.map { it.id }}" }
+        assertTrue(
+            "Duplicate nativeText within same level: ${duplicateHeadwords.take(10)}",
+            duplicateHeadwords.isEmpty()
+        )
+
+        val jpCards = allCards.filter { it.language == "jp" }
+        assertEquals(800, jpCards.count { it.levelCode == "N5" })
+        assertEquals(150, jpCards.count { it.levelCode == "N4" })
+        assertEquals(120, jpCards.count { it.levelCode == "N3" })
+        assertEquals(120, jpCards.count { it.levelCode == "N2" })
+        assertEquals(120, jpCards.count { it.levelCode == "N1" })
+
+        val krCards = allCards.filter { it.language == "kr" }
+        assertEquals(500, krCards.count { it.levelCode == "TOPIK 1" })
+        assertEquals(200, krCards.count { it.levelCode == "TOPIK 2" })
+        assertEquals(120, krCards.count { it.levelCode == "TOPIK 3" })
+        assertEquals(100, krCards.count { it.levelCode == "TOPIK 4" })
+        assertEquals(100, krCards.count { it.levelCode == "TOPIK 5" })
+        assertEquals(100, krCards.count { it.levelCode == "TOPIK 6" })
 
         val lessons = JapaneseSeedData.grammarLessons() +
             JapaneseAdvancedSeedData.grammarLessons() +
@@ -80,7 +120,10 @@ class ExampleUnitTest {
 
     @Test
     fun n5PromotionExamRequiresVocabGrammarAndScriptsBeforeUnlocking() {
-        val n5Cards = JapaneseSeedData.flashcards()
+        val n5Cards = JapaneseSeedData.flashcards() +
+            JapaneseVocabExpansionSeedData.flashcards().filter { it.levelCode == "N5" } +
+            VocabBankLoader.loadExpandedFlashcards().filter { it.language == "jp" && it.levelCode == "N5" }
+        assertEquals(800, n5Cards.size)
         val n5Grammar = JapaneseSeedData.grammarLessons()
         val jpScripts = ScriptSeedData.allCharacters().filter { it.language == "jp" }
 
@@ -135,8 +178,10 @@ class ExampleUnitTest {
     fun quizGeneratorProducesComprehensivePromotionExamsAndDokkaiAcrossAllLevels() {
         val allCards = JapaneseSeedData.flashcards() +
             JapaneseAdvancedSeedData.flashcards() +
+            JapaneseVocabExpansionSeedData.flashcards() +
             KoreanSeedData.flashcards() +
-            KoreanAdvancedSeedData.flashcards()
+            KoreanAdvancedSeedData.flashcards() +
+            VocabBankLoader.loadExpandedFlashcards()
         val allGrammar = JapaneseSeedData.grammarLessons() +
             JapaneseAdvancedSeedData.grammarLessons() +
             KoreanSeedData.grammarLessons() +

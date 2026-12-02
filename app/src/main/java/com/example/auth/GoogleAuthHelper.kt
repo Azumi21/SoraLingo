@@ -142,4 +142,63 @@ object GoogleAuthHelper {
             auth.signOut()
         }
     }
+
+    suspend fun reauthenticateWithGoogle(
+        context: Context,
+        auth: FirebaseAuth = Firebase.auth,
+    ): Result<Unit> =
+        try {
+            val user = auth.currentUser
+                ?: return Result.failure(IllegalStateException("Tidak ada akun Google yang aktif."))
+            val serverClientId = context.getString(R.string.default_web_client_id)
+            val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(serverClientId).build()
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(signInWithGoogleOption)
+                .build()
+
+            val credentialManager = CredentialManager.create(context)
+            val result = credentialManager.getCredential(context = context, request = request)
+            val credential = result.credential
+
+            if (credential is CustomCredential &&
+                credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                val firebaseCredential = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
+                user.reauthenticate(firebaseCredential).await()
+                Result.success(Unit)
+            } else {
+                Result.failure(IllegalStateException("Kredensial yang dipilih bukan akun Google."))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: GetCredentialCancellationException) {
+            Result.failure(Exception("Verifikasi ulang akun Google dibatalkan.", e))
+        } catch (e: Exception) {
+            Log.e(TAG, "Google reauthentication failed", e)
+            Result.failure(Exception(e.localizedMessage ?: "Gagal memverifikasi ulang akun Google.", e))
+        }
+
+    suspend fun deleteCurrentAuthUser(
+        context: Context,
+        auth: FirebaseAuth = Firebase.auth,
+    ): Result<Unit> =
+        try {
+            val user = auth.currentUser
+                ?: return Result.failure(IllegalStateException("Tidak ada akun Google yang aktif."))
+            user.delete().await()
+            withContext(NonCancellable) {
+                runCatching {
+                    CredentialManager.create(context)
+                        .clearCredentialState(ClearCredentialStateRequest())
+                }
+                runCatching { auth.signOut() }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to delete Firebase Auth user", e)
+            Result.failure(e)
+        }
 }

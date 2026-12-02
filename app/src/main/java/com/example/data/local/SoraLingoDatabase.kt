@@ -46,5 +46,14 @@ abstract class SoraLingoDatabase : RoomDatabase() {
                     .also { instances[safeId] = it }
             }
         }
+
+        fun deleteDatabaseForUser(context: Context, userId: String) {
+            val safeId = sanitizeUserId(userId)
+            val dbName = if (safeId == "default") "soralingo_offline.db" else "soralingo_offline_$safeId.db"
+            synchronized(this) {
+                instances.remove(safeId)?.close()
+                context.applicationContext.deleteDatabase(dbName)
+            }
+        }
     }
 }

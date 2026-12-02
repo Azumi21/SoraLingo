@@ -23,6 +23,8 @@ data class UserPreferences(
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 19,
     val reminderMinute: Int = 30,
+    val customDisplayName: String? = null,
+    val customPhotoUrl: String? = null,
 ) {
     fun activeLevelCode(language: LanguageTrack = selectedLanguage): String =
         if (language == LanguageTrack.JAPANESE) selectedJapaneseLevelCode else selectedKoreanLevelCode
@@ -46,6 +48,8 @@ class UserPreferencesRepository(
         val REMINDER_ENABLED = booleanPreferencesKey("reminder_enabled")
         val REMINDER_HOUR = intPreferencesKey("reminder_hour")
         val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
+        val CUSTOM_DISPLAY_NAME = stringPreferencesKey("custom_display_name")
+        val CUSTOM_PHOTO_URL = stringPreferencesKey("custom_photo_url")
     }
 
     val preferencesFlow: Flow<UserPreferences> = store.data.map { prefs ->
@@ -60,6 +64,8 @@ class UserPreferencesRepository(
             reminderEnabled = prefs[Keys.REMINDER_ENABLED] ?: false,
             reminderHour = prefs[Keys.REMINDER_HOUR] ?: 19,
             reminderMinute = prefs[Keys.REMINDER_MINUTE] ?: 30,
+            customDisplayName = prefs[Keys.CUSTOM_DISPLAY_NAME]?.takeIf { it.isNotBlank() },
+            customPhotoUrl = prefs[Keys.CUSTOM_PHOTO_URL]?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -83,6 +89,24 @@ class UserPreferencesRepository(
 
     suspend fun setShowRomaji(show: Boolean) {
         store.edit { it[Keys.SHOW_ROMAJI] = show }
+    }
+
+    suspend fun setProfileOverrides(displayName: String?, photoUrl: String?) {
+        store.edit { prefs ->
+            val trimmedName = displayName?.trim()?.take(80)
+            if (trimmedName.isNullOrBlank()) {
+                prefs.remove(Keys.CUSTOM_DISPLAY_NAME)
+            } else {
+                prefs[Keys.CUSTOM_DISPLAY_NAME] = trimmedName
+            }
+
+            val trimmedPhoto = photoUrl?.trim()?.take(24000)
+            if (trimmedPhoto.isNullOrBlank()) {
+                prefs.remove(Keys.CUSTOM_PHOTO_URL)
+            } else {
+                prefs[Keys.CUSTOM_PHOTO_URL] = trimmedPhoto
+            }
+        }
     }
 
     suspend fun setReminderSettings(enabled: Boolean, hour: Int, minute: Int) {

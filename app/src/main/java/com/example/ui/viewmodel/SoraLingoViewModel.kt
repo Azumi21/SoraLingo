@@ -1,11 +1,13 @@
 package com.example.ui.viewmodel
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.auth.GoogleAuthHelper
 import com.example.data.local.LevelSeedData
+import com.example.data.local.SoraLingoDatabase
 import com.example.data.local.UserPreferences
 import com.example.data.model.DailyProgressEntity
 import com.example.data.model.FlashcardEntity
@@ -27,9 +29,15 @@ import com.example.data.remote.LeaderboardEntry
 import com.example.data.remote.friendlyFirestoreMessage
 import com.example.data.repository.LearningRepository
 import com.example.notifications.ReminderScheduler
+import com.example.utils.AvatarImageHelper
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
+import com.google.firebase.auth.auth
+import com.google.firebase.auth.userProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -95,6 +103,7 @@ data class SoraLingoUiState(
     val userDisplayName: String = "Pelajar SoraLingo",
     val userEmail: String? = null,
     val userPhotoUrl: String? = null,
+    val googleDefaultPhotoUrl: String? = null,
     val preferences: UserPreferences = UserPreferences(),
     val levelsForLanguage: List<LevelProgressEntity> = emptyList(),
     val activeLevel: LevelProgressEntity? = null,
@@ -134,6 +143,8 @@ data class SoraLingoUiState(
 )
 
 private data class CloudSyncSnapshotKey(
+    val displayName: String,
+    val photoUrl: String?,
     val selectedLanguage: String,
     val highestJpLevel: String,
     val highestKrLevel: String,
@@ -168,6 +179,12 @@ class SoraLingoViewModel(
     private val _isSyncingCloud = MutableStateFlow(false)
     val isSyncingCloud: StateFlow<Boolean> = _isSyncingCloud.asStateFlow()
 
+    private val _isDeletingAccount = MutableStateFlow(false)
+    val isDeletingAccount: StateFlow<Boolean> = _isDeletingAccount.asStateFlow()
+
+    private val _isSavingProfile = MutableStateFlow(false)
+    val isSavingProfile: StateFlow<Boolean> = _isSavingProfile.asStateFlow()
+
     val leaderboardState: StateFlow<CloudUiState<List<LeaderboardEntry>>> =
         cloudRepo.observeLeaderboard()
             .map<List<LeaderboardEntry>, CloudUiState<List<LeaderboardEntry>>> {
@@ -184,9 +201,11 @@ class SoraLingoViewModel(
             }
             .stateIn(
                 scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                started = SharingStarted.WhileSubscribed(0L),
                 initialValue = CloudUiState.Loading
             )
+
+    private var cloudSyncJob: Job? = null
 
     val uiState: StateFlow<SoraLingoUiState> = combine(
         repository.preferencesFlow,
@@ -330,12 +349,16 @@ class SoraLingoViewModel(
             ),
         )
 
+        val effectiveDisplayName = prefs.customDisplayName?.takeIf { it.isNotBlank() } ?: userDisplayName
+        val effectivePhotoUrl = prefs.customPhotoUrl?.takeIf { it.isNotBlank() } ?: userPhotoUrl
+
         SoraLingoUiState(
             isLoaded = allCards.isNotEmpty(),
             currentUserId = currentUserId,
-            userDisplayName = userDisplayName,
+            userDisplayName = effectiveDisplayName,
             userEmail = userEmail,
-            userPhotoUrl = userPhotoUrl,
+            userPhotoUrl = effectivePhotoUrl,
+            googleDefaultPhotoUrl = userPhotoUrl,
             preferences = prefs,
             levelsForLanguage = langLevels,
             activeLevel = activeLevel,
@@ -381,20 +404,23 @@ class SoraLingoViewModel(
             userDisplayName = userDisplayName,
             userEmail = userEmail,
             userPhotoUrl = userPhotoUrl,
+            googleDefaultPhotoUrl = userPhotoUrl,
         )
     )
 
     init {
-        viewModelScope.launch {
+        cloudSyncJob = viewModelScope.launch {
             repository.ensureOfflineCurriculumSeeded()
 
-            // Restore cloud XP/unlocked levels first if user logs in on a clean device
+            // Restore cloud XP/unlocked levels & custom profile first if user logs in on a clean device
             cloudRepo.fetchUserProfile(currentUserId).onSuccess { cloudProfile ->
                 if (cloudProfile != null) {
                     repository.restoreFromCloudIfNeeded(
                         cloudTotalXp = cloudProfile.totalXp.toInt(),
                         highestJpLevel = cloudProfile.highestJpLevel,
                         highestKrLevel = cloudProfile.highestKrLevel,
+                        cloudDisplayName = cloudProfile.displayName,
+                        cloudPhotoUrl = cloudProfile.photoUrl,
                     )
                 }
             }
@@ -405,6 +431,8 @@ class SoraLingoViewModel(
                 .filter { it.isLoaded }
                 .map { state ->
                     CloudSyncSnapshotKey(
+                        displayName = state.userDisplayName,
+                        photoUrl = state.userPhotoUrl,
                         selectedLanguage = state.preferences.selectedLanguage.code,
                         highestJpLevel = state.highestJpLevel,
                         highestKrLevel = state.highestKrLevel,
@@ -432,6 +460,8 @@ class SoraLingoViewModel(
         viewModelScope.launch {
             val res = pushToCloud(
                 CloudSyncSnapshotKey(
+                    displayName = state.userDisplayName,
+                    photoUrl = state.userPhotoUrl,
                     selectedLanguage = state.preferences.selectedLanguage.code,
                     highestJpLevel = state.highestJpLevel,
                     highestKrLevel = state.highestKrLevel,
@@ -449,14 +479,88 @@ class SoraLingoViewModel(
         }
     }
 
+    fun updateProfile(
+        newDisplayName: String,
+        selectedPhotoUrl: String?,
+        pickedImageUri: Uri?,
+        onResult: (success: Boolean, message: String) -> Unit,
+    ) {
+        val trimmedName = newDisplayName.trim()
+        if (trimmedName.isEmpty()) {
+            onResult(false, "Nama tampilan tidak boleh kosong.")
+            return
+        }
+        val safeName = trimmedName.take(80)
+        if (_isSavingProfile.value) return
+
+        viewModelScope.launch {
+            _isSavingProfile.value = true
+            try {
+                val resolvedPhoto = if (pickedImageUri != null) {
+                    val compressed = AvatarImageHelper.compressUriToDataUri(appContext, pickedImageUri)
+                    if (compressed.isFailure) {
+                        onResult(
+                            false,
+                            compressed.exceptionOrNull()?.localizedMessage
+                                ?: "Gagal memproses foto profil yang dipilih."
+                        )
+                        return@launch
+                    }
+                    compressed.getOrNull()
+                } else {
+                    selectedPhotoUrl?.trim()?.takeIf { it.isNotEmpty() }
+                }
+
+                // Store null in DataStore if matching Google default photo so reverting stays clean
+                val photoOverride = if (resolvedPhoto == userPhotoUrl) null else resolvedPhoto
+                repository.setProfileOverrides(
+                    displayName = safeName,
+                    photoUrl = photoOverride,
+                )
+
+                runCatching {
+                    val req = userProfileChangeRequest {
+                        displayName = safeName
+                    }
+                    Firebase.auth.currentUser?.updateProfile(req)
+                }
+
+                val state = uiState.value
+                val syncResult = pushToCloud(
+                    CloudSyncSnapshotKey(
+                        displayName = safeName,
+                        photoUrl = resolvedPhoto,
+                        selectedLanguage = state.preferences.selectedLanguage.code,
+                        highestJpLevel = state.highestJpLevel,
+                        highestKrLevel = state.highestKrLevel,
+                        totalXp = state.totalXp,
+                        currentStreak = state.currentStreak,
+                        masteredCount = state.masteredJp + state.masteredKr,
+                        completedGrammarCount = state.completedGrammarJp + state.completedGrammarKr,
+                    )
+                )
+                if (syncResult.isSuccess) {
+                    onResult(true, "Profil akun dan peringkat berhasil diperbarui.")
+                } else {
+                    onResult(
+                        true,
+                        "Profil tersimpan di perangkat. Sinkronisasi peringkat akan dilanjutkan saat online."
+                    )
+                }
+            } finally {
+                _isSavingProfile.value = false
+            }
+        }
+    }
+
     private suspend fun pushToCloud(snapshot: CloudSyncSnapshotKey): Result<Unit> {
         _isSyncingCloud.value = true
         return try {
             cloudRepo.syncAccountAndLeaderboard(
                 userId = currentUserId,
-                displayName = userDisplayName,
+                displayName = snapshot.displayName,
                 email = userEmail,
-                photoUrl = userPhotoUrl,
+                photoUrl = snapshot.photoUrl,
                 selectedLanguage = snapshot.selectedLanguage,
                 highestJpLevel = snapshot.highestJpLevel,
                 highestKrLevel = snapshot.highestKrLevel,
@@ -471,8 +575,65 @@ class SoraLingoViewModel(
     }
 
     fun signOut() {
+        cloudSyncJob?.cancel()
+        cloudSyncJob = null
         viewModelScope.launch {
             GoogleAuthHelper.signOutCleanly(appContext)
+        }
+    }
+
+    fun deleteAccount(
+        activityContext: Context,
+        onError: (String) -> Unit,
+    ) {
+        if (_isDeletingAccount.value) return
+        viewModelScope.launch {
+            _isDeletingAccount.value = true
+            try {
+                val user = Firebase.auth.currentUser
+                val lastSignIn = user?.metadata?.lastSignInTimestamp ?: 0L
+                val isRecentLogin = lastSignIn > 0L && (System.currentTimeMillis() - lastSignIn) < 4L * 60L * 1000L
+                if (!isRecentLogin) {
+                    val reauth = GoogleAuthHelper.reauthenticateWithGoogle(activityContext)
+                    if (reauth.isFailure) {
+                        onError(
+                            reauth.exceptionOrNull()?.localizedMessage
+                                ?: "Verifikasi ulang akun Google diperlukan untuk menghapus akun."
+                        )
+                        return@launch
+                    }
+                }
+
+                cloudSyncJob?.cancel()
+                cloudSyncJob = null
+
+                val fsResult = cloudRepo.deleteAccountData(currentUserId)
+                if (fsResult.isFailure) {
+                    onError(friendlyFirestoreMessage(fsResult.exceptionOrNull() ?: Exception()))
+                    return@launch
+                }
+
+                var authDelete = GoogleAuthHelper.deleteCurrentAuthUser(activityContext)
+                if (authDelete.isFailure &&
+                    authDelete.exceptionOrNull() is FirebaseAuthRecentLoginRequiredException
+                ) {
+                    val reauth = GoogleAuthHelper.reauthenticateWithGoogle(activityContext)
+                    if (reauth.isSuccess) {
+                        authDelete = GoogleAuthHelper.deleteCurrentAuthUser(activityContext)
+                    }
+                }
+
+                if (authDelete.isSuccess) {
+                    SoraLingoDatabase.deleteDatabaseForUser(appContext, currentUserId)
+                } else {
+                    onError(
+                        authDelete.exceptionOrNull()?.localizedMessage
+                            ?: "Gagal menghapus akun Google dari sistem autentikasi."
+                    )
+                }
+            } finally {
+                _isDeletingAccount.value = false
+            }
         }
     }
 

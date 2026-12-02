@@ -19,17 +19,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -44,6 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -68,8 +71,10 @@ import com.example.data.model.FlashcardEntity
 import com.example.data.model.LanguageTrack
 import com.example.data.model.LevelProgressEntity
 import com.example.data.model.VocabCategory
+import com.example.ui.components.FlashcardListItemCard
 import com.example.ui.components.LanguageSelectorPill
 import com.example.ui.components.LevelProgressionStrip
+import com.example.ui.components.MasteryStatusBadge
 import com.example.ui.components.SpeakerIconButton
 import com.example.ui.theme.LocalSoraColors
 import com.example.ui.viewmodel.FlashcardFilter
@@ -92,9 +97,30 @@ fun FlashcardScreen(
     val language = uiState.preferences.selectedLanguage
     var currentIndex by rememberSaveable { mutableIntStateOf(0) }
     var isFlipped by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var isListMode by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(cards.size, language, uiState.selectedCategory, uiState.flashcardFilter) {
-        if (currentIndex >= cards.size) {
+    val filteredCards = remember(cards, searchQuery) {
+        val query = searchQuery.trim()
+        if (query.isEmpty()) {
+            cards
+        } else {
+            cards.filter { card ->
+                card.nativeText.contains(query, ignoreCase = true) ||
+                    card.readingText.contains(query, ignoreCase = true) ||
+                    card.meaningId.contains(query, ignoreCase = true)
+            }
+        }
+    }
+
+    LaunchedEffect(
+        filteredCards.size,
+        searchQuery,
+        language,
+        uiState.selectedCategory,
+        uiState.flashcardFilter
+    ) {
+        if (currentIndex >= filteredCards.size) {
             currentIndex = 0
         }
         isFlipped = false
@@ -104,306 +130,426 @@ fun FlashcardScreen(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 620.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .widthIn(max = 620.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Kartu Memori",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "Ketuk kartu untuk melihat arti & contoh",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(50))
-                        .clickable { onToggleRomaji() }
-                        .testTag("flashcard_toggle_romaji")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.preferences.showRomaji) {
-                                Icons.Rounded.Visibility
-                            } else {
-                                Icons.Rounded.VisibilityOff
-                            },
-                            contentDescription = "Tampilkan atau sembunyikan cara baca",
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = if (uiState.preferences.showRomaji) "Romaji On" else "Romaji Off",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            LanguageSelectorPill(
-                selected = language,
-                onSelect = onSelectLanguage
-            )
-
-            LevelProgressionStrip(
-                levels = uiState.levelsForLanguage,
-                activeLevelCode = uiState.activeLevel?.levelCode
-                    ?: uiState.preferences.activeLevelCode(language),
-                onSelectLevel = onSelectLevel
-            )
-
-            OutlinedButton(
-                onClick = onOpenScripts,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .testTag("flashcard_open_aksara_btn")
-            ) {
-                Text(
-                    text = if (language == LanguageTrack.JAPANESE) {
-                        "Pelajari Tabel Hiragana, Katakana & Kanji"
-                    } else {
-                        "Pelajari Tabel Hangul & Aturan Batchim"
-                    },
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-
-            // Mastery Filter Row
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(end = 8.dp)
-            ) {
-                items(FlashcardFilter.entries) { filter ->
-                    val selected = filter == uiState.flashcardFilter
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectFilter(filter) },
-                        label = { Text(filter.label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        modifier = Modifier.testTag("flashcard_filter_${filter.name.lowercase()}")
-                    )
-                }
-            }
-
-            // Category Filter Row
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(end = 8.dp)
-            ) {
-                items(VocabCategory.entries) { category ->
-                    val selected = category == uiState.selectedCategory
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectCategory(category) },
-                        label = { Text(category.label) },
-                        modifier = Modifier.testTag("flashcard_cat_${category.name.lowercase()}")
-                    )
-                }
-            }
-
-            if (cards.isEmpty()) {
-                EmptyFlashcardsCard(
-                    onResetFilters = {
-                        onSelectCategory(VocabCategory.ALL)
-                        onSelectFilter(FlashcardFilter.ALL)
-                    }
-                )
-            } else {
-                val safeIndex = currentIndex.coerceIn(0, cards.lastIndex)
-                val activeCard = cards[safeIndex]
-
-                // Deck Progress Bar
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Kartu ${safeIndex + 1} dari ${cards.size}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        MasteryStatusBadge(masteryLevel = activeCard.masteryLevel)
-                    }
-                    LinearProgressIndicator(
-                        progress = { (safeIndex + 1).toFloat() / cards.size.toFloat() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(50)),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                }
-
-                // 3D Flip Card
-                AnimatedContent(
-                    targetState = activeCard.id,
-                    label = "card_switch_anim"
-                ) { _ ->
-                    FlippableVocabCard(
-                        card = activeCard,
-                        language = language,
-                        isFlipped = isFlipped,
-                        showRomaji = uiState.preferences.showRomaji,
-                        onFlip = { isFlipped = !isFlipped },
-                        onSpeak = onSpeak
-                    )
-                }
-
-                // Navigation + SRS Rating Controls
+            item(key = "header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            isFlipped = false
-                            currentIndex = if (safeIndex > 0) safeIndex - 1 else cards.lastIndex
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("flashcard_prev_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Kartu sebelumnya",
-                            modifier = Modifier.size(18.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Kartu Memori",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Sebelumnya")
+                        Text(
+                            text = if (isListMode) {
+                                "Ketuk kata untuk membuka kartu 3D"
+                            } else {
+                                "Ketuk kartu untuk melihat arti & contoh"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
-                    OutlinedButton(
-                        onClick = {
-                            isFlipped = false
-                            currentIndex = (safeIndex + 1) % cards.size
-                        },
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .testTag("flashcard_next_btn")
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onToggleRomaji() }
+                            .testTag("flashcard_toggle_romaji")
                     ) {
-                        Text("Berikutnya")
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = "Kartu berikutnya",
-                            modifier = Modifier.size(18.dp)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (uiState.preferences.showRomaji) {
+                                    Icons.Rounded.Visibility
+                                } else {
+                                    Icons.Rounded.VisibilityOff
+                                },
+                                contentDescription = "Tampilkan atau sembunyikan cara baca",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (uiState.preferences.showRomaji) "Romaji On" else "Romaji Off",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "language_selector") {
+                LanguageSelectorPill(
+                    selected = language,
+                    onSelect = onSelectLanguage
+                )
+            }
+
+            item(key = "level_strip") {
+                LevelProgressionStrip(
+                    levels = uiState.levelsForLanguage,
+                    activeLevelCode = uiState.activeLevel?.levelCode
+                        ?: uiState.preferences.activeLevelCode(language),
+                    onSelectLevel = onSelectLevel
+                )
+            }
+
+            item(key = "open_scripts_btn") {
+                OutlinedButton(
+                    onClick = onOpenScripts,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("flashcard_open_aksara_btn")
+                ) {
+                    Text(
+                        text = if (language == LanguageTrack.JAPANESE) {
+                            "Pelajari Tabel Hiragana, Katakana & Kanji"
+                        } else {
+                            "Pelajari Tabel Hangul & Aturan Batchim"
+                        },
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+
+            item(key = "mastery_filters") {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(end = 8.dp)
+                ) {
+                    items(FlashcardFilter.entries) { filter ->
+                        val selected = filter == uiState.flashcardFilter
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectFilter(filter) },
+                            label = { Text(filter.label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.testTag("flashcard_filter_${filter.name.lowercase()}")
                         )
                     }
                 }
+            }
 
-                // SRS Mastery Actions
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            item(key = "category_filters") {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(end = 8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "Seberapa ingat kosakata ini?",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    items(VocabCategory.entries) { category ->
+                        val selected = category == uiState.selectedCategory
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectCategory(category) },
+                            label = { Text(category.label) },
+                            modifier = Modifier.testTag("flashcard_cat_${category.name.lowercase()}")
                         )
+                    }
+                }
+            }
+
+            item(key = "search_and_view_mode") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = {
+                            searchQuery = it
+                            currentIndex = 0
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("flashcard_search_input"),
+                        placeholder = { Text("Cari kosakata, bacaan, atau arti...") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Cari kosakata"
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = {
+                                        searchQuery = ""
+                                        currentIndex = 0
+                                    },
+                                    modifier = Modifier.testTag("flashcard_search_clear")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Hapus pencarian"
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilterChip(
+                            selected = !isListMode,
+                            onClick = { isListMode = false },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Style,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            label = { Text("Kartu 3D") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("flashcard_mode_card")
+                        )
+                        FilterChip(
+                            selected = isListMode,
+                            onClick = { isListMode = true },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            label = { Text("Daftar Kata (${filteredCards.size})") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("flashcard_mode_list")
+                        )
+                    }
+                }
+            }
+
+            if (filteredCards.isEmpty()) {
+                item(key = "empty_state") {
+                    EmptyFlashcardsCard(
+                        onResetFilters = {
+                            searchQuery = ""
+                            onSelectCategory(VocabCategory.ALL)
+                            onSelectFilter(FlashcardFilter.ALL)
+                        }
+                    )
+                }
+            } else {
+                val safeIndex = currentIndex.coerceIn(0, filteredCards.lastIndex)
+                val activeCard = filteredCards[safeIndex]
+
+                if (isListMode) {
+                    itemsIndexed(
+                        items = filteredCards,
+                        key = { _, card -> card.id }
+                    ) { index, card ->
+                        FlashcardListItemCard(
+                            card = card,
+                            index = index,
+                            language = language,
+                            showRomaji = uiState.preferences.showRomaji,
+                            isCurrent = index == safeIndex,
+                            onClick = {
+                                currentIndex = index
+                                isFlipped = false
+                                isListMode = false
+                            },
+                            onSpeak = onSpeak
+                        )
+                    }
+                } else {
+                    item(key = "deck_progress") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Kartu ${safeIndex + 1} dari ${filteredCards.size}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                MasteryStatusBadge(masteryLevel = activeCard.masteryLevel)
+                            }
+                            LinearProgressIndicator(
+                                progress = { (safeIndex + 1).toFloat() / filteredCards.size.toFloat() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(50)),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                            )
+                        }
+                    }
+
+                    item(key = "flip_card") {
+                        AnimatedContent(
+                            targetState = activeCard.id,
+                            label = "card_switch_anim"
+                        ) { _ ->
+                            FlippableVocabCard(
+                                card = activeCard,
+                                language = language,
+                                isFlipped = isFlipped,
+                                showRomaji = uiState.preferences.showRomaji,
+                                onFlip = { isFlipped = !isFlipped },
+                                onSpeak = onSpeak
+                            )
+                        }
+                    }
+
+                    item(key = "nav_controls") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val soraColors = LocalSoraColors.current
-                            Button(
+                            OutlinedButton(
                                 onClick = {
-                                    onRateCard(activeCard.id, 1)
                                     isFlipped = false
-                                    currentIndex = (safeIndex + 1) % cards.size
+                                    currentIndex = if (safeIndex > 0) safeIndex - 1 else filteredCards.lastIndex
                                 },
                                 modifier = Modifier
-                                    .weight(1f)
                                     .minimumInteractiveComponentSize()
-                                    .testTag("flashcard_rate_again"),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                ),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                                    .testTag("flashcard_prev_btn")
                             ) {
-                                Text("Ulangi", style = MaterialTheme.typography.labelLarge)
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Kartu sebelumnya",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Sebelumnya")
                             }
-                            Button(
+
+                            OutlinedButton(
                                 onClick = {
-                                    onRateCard(activeCard.id, 2)
                                     isFlipped = false
-                                    currentIndex = (safeIndex + 1) % cards.size
+                                    currentIndex = (safeIndex + 1) % filteredCards.size
                                 },
                                 modifier = Modifier
-                                    .weight(1f)
                                     .minimumInteractiveComponentSize()
-                                    .testTag("flashcard_rate_good"),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = soraColors.streakGoldContainer,
-                                    contentColor = soraColors.onStreakGoldContainer
-                                ),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                                    .testTag("flashcard_next_btn")
                             ) {
-                                Text("Lumayan", style = MaterialTheme.typography.labelLarge)
+                                Text("Berikutnya")
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = "Kartu berikutnya",
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
-                            Button(
-                                onClick = {
-                                    onRateCard(activeCard.id, 3)
-                                    isFlipped = false
-                                    currentIndex = (safeIndex + 1) % cards.size
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("flashcard_rate_mastered"),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = soraColors.successContainer,
-                                    contentColor = soraColors.onSuccessContainer
-                                ),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                        }
+                    }
+
+                    item(key = "srs_actions") {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("Hafal!", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    text = "Seberapa ingat kosakata ini?",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    val soraColors = LocalSoraColors.current
+                                    Button(
+                                        onClick = {
+                                            onRateCard(activeCard.id, 1)
+                                            isFlipped = false
+                                            currentIndex = (safeIndex + 1) % filteredCards.size
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("flashcard_rate_again"),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                                            contentColor = MaterialTheme.colorScheme.onErrorContainer
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                                    ) {
+                                        Text("Ulangi", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            onRateCard(activeCard.id, 2)
+                                            isFlipped = false
+                                            currentIndex = (safeIndex + 1) % filteredCards.size
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("flashcard_rate_good"),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = soraColors.streakGoldContainer,
+                                            contentColor = soraColors.onStreakGoldContainer
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                                    ) {
+                                        Text("Lumayan", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            onRateCard(activeCard.id, 3)
+                                            isFlipped = false
+                                            currentIndex = (safeIndex + 1) % filteredCards.size
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("flashcard_rate_mastered"),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = soraColors.successContainer,
+                                            contentColor = soraColors.onSuccessContainer
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                                    ) {
+                                        Text("Hafal!", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            item(key = "bottom_spacer") {
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 }
@@ -457,7 +603,6 @@ private fun FlippableVocabCard(
         )
     ) {
         if (!showingBack) {
-            // Front Face
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -526,7 +671,6 @@ private fun FlippableVocabCard(
                 }
             }
         } else {
-            // Back Face (un-mirrored via rotationY = 180f)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -605,40 +749,6 @@ private fun FlippableVocabCard(
 }
 
 @Composable
-private fun MasteryStatusBadge(masteryLevel: Int) {
-    val soraColors = LocalSoraColors.current
-    val (label, bg, fg) = when (masteryLevel) {
-        3 -> Triple("Hafal", soraColors.successContainer, soraColors.onSuccessContainer)
-        2 -> Triple("Lumayan", soraColors.streakGoldContainer, soraColors.onStreakGoldContainer)
-        1 -> Triple("Perlu Ulang", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
-        else -> Triple("Baru", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-
-    Surface(shape = RoundedCornerShape(50), color = bg) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (masteryLevel >= 3) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = fg,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = fg
-            )
-        }
-    }
-}
-
-@Composable
 private fun EmptyFlashcardsCard(onResetFilters: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -665,7 +775,7 @@ private fun EmptyFlashcardsCard(onResetFilters: () -> Unit) {
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "Coba ubah kategori atau tampilkan semua kartu agar kamu bisa terus berlatih.",
+                text = "Coba ubah kategori, kata kunci pencarian, atau tampilkan semua kartu.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center

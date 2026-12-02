@@ -11,7 +11,7 @@ object LevelSeedData {
                 "N5" -> LevelRequirementRule(
                     examQuestionCount = 15,
                     passingPercent = 80,
-                    minCardMasteryRatio = 0.60f,
+                    minCardMasteryRatio = 0.25f, // 200 dari 800 kosakata
                     requireAllGrammar = true,
                     minHiraganaMastered = 10,
                     minKatakanaMastered = 10,
@@ -20,28 +20,28 @@ object LevelSeedData {
                 "N4" -> LevelRequirementRule(
                     examQuestionCount = 16,
                     passingPercent = 80,
-                    minCardMasteryRatio = 0.60f,
+                    minCardMasteryRatio = 0.50f, // 75 dari 150 kosakata
                     requireAllGrammar = true,
                     minKanjiMastered = 8,
                 )
                 "N3" -> LevelRequirementRule(
                     examQuestionCount = 18,
                     passingPercent = 80,
-                    minCardMasteryRatio = 0.60f,
+                    minCardMasteryRatio = 0.55f, // 66 dari 120 kosakata
                     requireAllGrammar = true,
                     minKanjiMastered = 6,
                 )
                 "N2" -> LevelRequirementRule(
                     examQuestionCount = 18,
                     passingPercent = 85,
-                    minCardMasteryRatio = 0.65f,
+                    minCardMasteryRatio = 0.60f, // 72 dari 120 kosakata
                     requireAllGrammar = true,
                     minKanjiMastered = 6,
                 )
                 else -> LevelRequirementRule( // N1
                     examQuestionCount = 20,
                     passingPercent = 85,
-                    minCardMasteryRatio = 0.70f,
+                    minCardMasteryRatio = 0.65f, // 78 dari 120 kosakata
                     requireAllGrammar = true,
                     minKanjiMastered = 7,
                 )
@@ -50,26 +50,32 @@ object LevelSeedData {
                 "TOPIK 1" -> LevelRequirementRule(
                     examQuestionCount = 15,
                     passingPercent = 80,
-                    minCardMasteryRatio = 0.60f,
+                    minCardMasteryRatio = 0.30f, // 150 dari 500 kosakata
                     requireAllGrammar = true,
                     minHangulMastered = 14,
                 )
-                "TOPIK 2", "TOPIK 3" -> LevelRequirementRule(
+                "TOPIK 2" -> LevelRequirementRule(
                     examQuestionCount = 16,
                     passingPercent = 80,
-                    minCardMasteryRatio = 0.60f,
+                    minCardMasteryRatio = 0.45f, // 90 dari 200 kosakata
+                    requireAllGrammar = true,
+                )
+                "TOPIK 3" -> LevelRequirementRule(
+                    examQuestionCount = 16,
+                    passingPercent = 80,
+                    minCardMasteryRatio = 0.55f, // 66 dari 120 kosakata
                     requireAllGrammar = true,
                 )
                 "TOPIK 4" -> LevelRequirementRule(
                     examQuestionCount = 18,
                     passingPercent = 80,
-                    minCardMasteryRatio = 0.65f,
+                    minCardMasteryRatio = 0.60f, // 60 dari 100 kosakata
                     requireAllGrammar = true,
                 )
                 else -> LevelRequirementRule( // TOPIK 5 & 6
                     examQuestionCount = 18,
                     passingPercent = 85,
-                    minCardMasteryRatio = 0.70f,
+                    minCardMasteryRatio = 0.65f, // 65 dari 100 kosakata
                     requireAllGrammar = true,
                 )
             }
